@@ -211,3 +211,7 @@ export async function loadEyes(): Promise<{ data: string; meta: EyesMeta } | nul
 export async function eyesAge(): Promise<number> {
   try { const m = await store().getMetadata("eyes"); return m ? Date.now() - ((m.metadata as EyesMeta)?.at ?? 0) : Infinity; } catch { return Infinity; }
 }
+
+// ---- the ready-made view that page refreshes read (written by the heartbeat after every moment)
+export async function saveView(v: unknown) { await store().setJSON("view", v); }
+export async function loadView<T>(): Promise<T | null> { try { return (await store().get("view", { type: "json" })) as T | null; } catch { return null; } }

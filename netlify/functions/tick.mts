@@ -1,7 +1,7 @@
 import type { Config, Context } from "@netlify/functions";
 import {
   applyChoice, applyReflection, buildOptions, decisionPrompt, identityPrompt, instinct,
-  parseJSON, readChoice, reflectionPrompt, REFLECT_EVERY, applyVisits, paceMinutes, type State,
+  parseJSON, readChoice, reflectionPrompt, REFLECT_EVERY, applyVisits, paceMinutes, viewSnapshot, type State,
   drawingPrompt, sanitizeSvg, artSkill, mustSleep, clockStr, drawingInProgress, tidySvg, learnFrom, stillAsleep, sleepOn, bedtimeOptions, salvageDrawing,
 } from "../lib/pino.mts";
 import { ask, hasBrain, lookUp, NoBrain, type Img } from "../lib/brain.mts";
@@ -12,7 +12,7 @@ import { dreamPrompt, dreamSystem } from "../lib/extras.mts";
 import { LEVELS, levelOf } from "../lib/skills.mts";
 import { newRiver, updateIce } from "../lib/river.mts";
 import { bondLabel, missesThem } from "../lib/life.mts";
-import { acquireLock, deleteKeys, loadDue, loadEyes, rebuildBonds, deleteNote, getBoost, listEvents, listNotes, loadState, peopleIndex, releaseLock, saveState, updatePerson } from "../lib/store.mts";
+import { acquireLock, deleteKeys, loadDue, loadEyes, rebuildBonds, saveView, deleteNote, getBoost, listEvents, listNotes, loadState, peopleIndex, releaseLock, saveState, updatePerson } from "../lib/store.mts";
 
 // Pino's heartbeat. Netlify wakes this every minute (its shortest schedule).
 // While Pino is new (his first few hours) he lives two moments per wake-up,
@@ -173,7 +173,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
   if (s.garden) grow(s.garden, now, wet(s.weather), 1 + 0.06 * levelOf(s.skills?.gardening ?? 0)); // up to 36% faster for a master gardener
   else s.garden = newGarden(now);
   const persist = async () => {
-    await saveState(s);
+    await Promise.all([saveState(s), saveView(viewSnapshot(s, Date.now()))]);
     if (visits.length) await deleteKeys(visits.map((v) => v.key));
   };
 

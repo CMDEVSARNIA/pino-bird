@@ -3354,11 +3354,19 @@ function fillArt(j) {
   }
   return missing;
 }
+let stateTag = "";  // fingerprint of the last reply: if nothing has changed, the server just says "same as before"
 async function refresh() {
   try {
     const asked = Date.now(), full = needFullArt;
-    const r = await fetch(`/api/state?who=${encodeURIComponent(me.id)}${full ? "&art=full" : ""}`, { cache: "no-store" });
+    const r = await fetch(`/api/state?who=${encodeURIComponent(me.id)}${full ? "&art=full" : ""}`,
+      { cache: "no-store", headers: stateTag && !full && latest ? { "If-None-Match": stateTag } : {} });
+    if (r.status === 304) {   // nothing new: keep what we have, just keep the clocks in step
+      const sn = Number(r.headers.get("X-Server-Now")); if (sn && world) world.setClock(sn);
+      $("banner").hidden = true;
+      return;
+    }
     if (!r.ok) throw new Error(r.status);
+    stateTag = r.headers.get("ETag") || "";
     const j = await r.json(); j._asked = asked; j._got = Date.now();
     needFullArt = false;
     if (fillArt(j)) { needFullArt = true; if (!full) return refresh(); } // a new drawing: fetch it straight away

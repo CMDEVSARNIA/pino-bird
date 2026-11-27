@@ -1143,6 +1143,17 @@ export function talkPrompt(s: State, chats: { you: string; pino: string }[], tex
 }
 
 // Trimmed copy for the viewer page
+// What page refreshes read: Pino's public view, made once per moment by the heartbeat (so a refresh doesn't
+// have to load all his memories), plus the little bits needed to work out which gifts can be given right now.
+export function viewSnapshot(s: State, now: number) {
+  return {
+    at: now,
+    view: publicView(s, 0, now, []),
+    gift: { received: s.gifts?.received ?? [], cocoaOk: cocoaWeather(s.weather, now), fishHungry: !!s.fish && now - s.fish.fed > 4 * 3_600_000, teddy: !!s.teddy },
+  };
+}
+export type ViewSnapshot = ReturnType<typeof viewSnapshot>;
+
 export function publicView(s: State, unread: number, now: number, chats: { at: number; you: string; pino: string }[] = []) {
   return {
     chats,

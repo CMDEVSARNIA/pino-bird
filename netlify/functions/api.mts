@@ -1,11 +1,11 @@
 import type { Config, Context } from "@netlify/functions";
-import { earn, EARN, identityPrompt, isNight, liteArt, parseJSON, publicView, seedsOf, START_SEEDS, talkPrompt, type Person } from "../lib/pino.mts";
+import { earn, EARN, identityPrompt, isNight, liteArt, parseJSON, seedsOf, START_SEEDS, talkPrompt, viewSnapshot, type Person, type ViewSnapshot } from "../lib/pino.mts";
 import { ask, hasBrain } from "../lib/brain.mts";
 import { GIFTS, GIFT_BY_ID, QUICK_TREAT_PRICE, repeatable } from "../lib/gifts.mts";
 import { cocoaWeather } from "../lib/more.mts";
 import {
   addChat, addEvent, addNote, claimGift, claimedGiftIds, countEvents, countNotes, getPerson, loadState, meet,
-  getBoost, peopleIndex, recentChats, setBoost, store, updatePerson, saveEyes, eyesAge, type Who,
+  getBoost, peopleIndex, recentChats, setBoost, store, updatePerson, saveEyes, eyesAge, loadView, type Who,
 } from "../lib/store.mts";
 import { EXHIBIT_BY_ID } from "../lib/museum.mts";
 import { bondLabel, bondOf, noteTopics } from "../lib/life.mts";
@@ -37,6 +37,9 @@ function whoFrom(b: Record<string, any>): Who | null {
   return /^[a-z0-9-]{8,64}$/i.test(id) ? { id, name: clean(b?.who?.name, 30) } : null;
 }
 
+// a quick fingerprint of a reply, to tell whether anything changed
+function fnv(str: string) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + str.length.toString(36); }
+
 export default async (req: Request, context: Context) => {
   const url = new URL(req.url);
   const { pathname } = url;
@@ -46,19 +49,27 @@ export default async (req: Request, context: Context) => {
 
   if (req.method === "GET" && pathname === "/api/state") {
     const meId = url.searchParams.get("who") ?? "";
-    let [s, unread, chats, claimed, people, mePerson, boost] = await Promise.all([loadState(), countNotes(), recentChats(14), claimedGiftIds(), peopleIndex(),
+    // read the heartbeat's ready-made view (small) instead of all his memories; fall back to the full state once
+    let [snap, unread, chats, claimed, people, mePerson, boost] = await Promise.all([loadView<ViewSnapshot>(), countNotes(), recentChats(14), claimedGiftIds(), peopleIndex(),
       /^[a-z0-9-]{8,64}$/i.test(meId) ? getPerson(meId) : Promise.resolve(null), getBoost()]);
-    s.boostUntil = boost;
+    if (!snap?.view) { const st = await loadState(); st.boostUntil = boost; snap = viewSnapshot(st, now); }
     mePerson = await grantSeeds(mePerson, people, now);
-    const gone = new Set([...claimed, ...(s.gifts?.received ?? [])].filter((id) => !GIFT_BY_ID[id] || !repeatable(GIFT_BY_ID[id])));
-    return json({
-      ...liteArt(publicView(s, unread, now, chats.map(({ at, you, pino, name, react }) => ({ at, you, pino, name, react }))), url.searchParams.get("art") === "full"),
+    const gc = snap.gift;
+    const gone = new Set([...claimed, ...gc.received].filter((id) => !GIFT_BY_ID[id] || !repeatable(GIFT_BY_ID[id])));
+    const full = url.searchParams.get("art") === "full";
+    const body = {
+      ...liteArt({ ...snap.view, unread, chats: chats.map(({ at, you, pino, name, react }) => ({ at, you, pino, name, react })) }, full),
       version: context?.deploy?.id ?? "",
-      giftsAvailable: GIFTS.filter((g) => !gone.has(g.id) && (g.kind !== "cocoa" || cocoaWeather(s.weather, now)) && (g.kind !== "birdcake" || (s.gifts?.received ?? []).includes("thing-feeder")) && (g.kind !== "fishfood" || (!!s.fish && now - s.fish.fed > 4 * 3_600_000)) && (g.id !== "thing-pipbowtie" || !!s.teddy)).map(({ id, kind, name, emoji, desc, price }) => ({ id, kind, name, emoji, desc, price })),
+      giftsAvailable: GIFTS.filter((g) => !gone.has(g.id) && (g.kind !== "cocoa" || gc.cocoaOk) && (g.kind !== "birdcake" || gc.received.includes("thing-feeder")) && (g.kind !== "fishfood" || gc.fishHungry) && (g.id !== "thing-pipbowtie" || gc.teddy)).map(({ id, kind, name, emoji, desc, price }) => ({ id, kind, name, emoji, desc, price })),
       me: { eyes: canBeEyes(meId, mePerson), owner: OWNERS.has(meId), boostUntil: OWNERS.has(meId) ? boost : undefined, letters: (mePerson?.letters ?? []).slice(-20), name: mePerson?.name ?? null, seeds: seedsOf(mePerson), earned: mePerson?.earned ?? null, rules: EARN, treatPrice: QUICK_TREAT_PRICE },
       friends: Object.values(people).filter((p) => p.visits > 0).sort((a, b) => b.lastSeen - a.lastSeen).slice(0, 30)
         .map(({ name, visits, note, lastSeen, bond }) => ({ name, visits, note, lastSeen, bond: bondLabel(bond ?? 0) })),
-    });
+    };
+    // nothing has changed since this phone last asked: a tiny "same as before" instead of the whole thing
+    const tag = `"${fnv(JSON.stringify({ ...body, serverNow: 0 }))}"`;
+    const head = { "ETag": tag, "X-Server-Now": String(now), "Cache-Control": "no-store" };
+    if (!full && req.headers.get("if-none-match") === tag) return new Response(null, { status: 304, headers: head });
+    return new Response(JSON.stringify({ ...body, serverNow: now }), { headers: { "Content-Type": "application/json", ...head } });
   }
 
   if (req.method !== "POST") return new Response("Not found", { status: 404 });
