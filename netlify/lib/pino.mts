@@ -1148,7 +1148,7 @@ export function talkPrompt(s: State, chats: { you: string; pino: string }[], tex
 export function viewSnapshot(s: State, now: number) {
   return {
     at: now,
-    view: publicView(s, 0, now, []),
+    view: liteArt(publicView(s, 0, now, []), false),   // drawings by label only: the rare "send me the pictures" request reads his full state
     gift: { received: s.gifts?.received ?? [], cocoaOk: cocoaWeather(s.weather, now), fishHungry: !!s.fish && now - s.fish.fed > 4 * 3_600_000, teddy: !!s.teddy },
   };
 }

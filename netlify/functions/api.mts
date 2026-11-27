@@ -1,5 +1,5 @@
 import type { Config, Context } from "@netlify/functions";
-import { earn, EARN, identityPrompt, isNight, liteArt, parseJSON, seedsOf, START_SEEDS, talkPrompt, viewSnapshot, type Person, type ViewSnapshot } from "../lib/pino.mts";
+import { earn, EARN, identityPrompt, isNight, liteArt, parseJSON, publicView, seedsOf, START_SEEDS, talkPrompt, viewSnapshot, type Person, type ViewSnapshot } from "../lib/pino.mts";
 import { ask, hasBrain } from "../lib/brain.mts";
 import { GIFTS, GIFT_BY_ID, QUICK_TREAT_PRICE, repeatable } from "../lib/gifts.mts";
 import { cocoaWeather } from "../lib/more.mts";
@@ -52,13 +52,18 @@ export default async (req: Request, context: Context) => {
     // read the heartbeat's ready-made view (small) instead of all his memories; fall back to the full state once
     let [snap, unread, chats, claimed, people, mePerson, boost] = await Promise.all([loadView<ViewSnapshot>(), countNotes(), recentChats(14), claimedGiftIds(), peopleIndex(),
       /^[a-z0-9-]{8,64}$/i.test(meId) ? getPerson(meId) : Promise.resolve(null), getBoost()]);
-    if (!snap?.view) { const st = await loadState(); st.boostUntil = boost; snap = viewSnapshot(st, now); }
+    const full = url.searchParams.get("art") === "full";   // a phone that needs the drawings themselves (rare)
+    let view: any = snap?.view;
+    if (!snap?.view || full) {
+      const st = await loadState(); st.boostUntil = boost;
+      if (!snap?.view) snap = viewSnapshot(st, now);
+      view = publicView(st, 0, now, []);
+    }
     mePerson = await grantSeeds(mePerson, people, now);
-    const gc = snap.gift;
+    const gc = snap!.gift;
     const gone = new Set([...claimed, ...gc.received].filter((id) => !GIFT_BY_ID[id] || !repeatable(GIFT_BY_ID[id])));
-    const full = url.searchParams.get("art") === "full";
     const body = {
-      ...liteArt({ ...snap.view, unread, chats: chats.map(({ at, you, pino, name, react }) => ({ at, you, pino, name, react })) }, full),
+      ...liteArt({ ...view, unread, chats: chats.map(({ at, you, pino, name, react }) => ({ at, you, pino, name, react })) }, full),
       version: context?.deploy?.id ?? "",
       giftsAvailable: GIFTS.filter((g) => !gone.has(g.id) && (g.kind !== "cocoa" || gc.cocoaOk) && (g.kind !== "birdcake" || gc.received.includes("thing-feeder")) && (g.kind !== "fishfood" || gc.fishHungry) && (g.id !== "thing-pipbowtie" || gc.teddy)).map(({ id, kind, name, emoji, desc, price }) => ({ id, kind, name, emoji, desc, price })),
       me: { eyes: canBeEyes(meId, mePerson), owner: OWNERS.has(meId), boostUntil: OWNERS.has(meId) ? boost : undefined, letters: (mePerson?.letters ?? []).slice(-20), name: mePerson?.name ?? null, seeds: seedsOf(mePerson), earned: mePerson?.earned ?? null, rules: EARN, treatPrice: QUICK_TREAT_PRICE },
