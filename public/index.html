@@ -126,6 +126,26 @@
   .dream i { display: block; margin-top: 3px; }
   .livewrap { position: fixed; inset: 0; z-index: 61; background: rgba(43,42,39,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .livewrap[hidden] { display: none; }
+  .braincard { position: relative; background: radial-gradient(circle at 50% 30%, #1d2b4a, #0e1424 75%); color: #e7eefc; border-radius: 18px; padding: 14px 14px 12px; width: 100%; max-width: 440px; max-height: 92vh; overflow: auto; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .braincard .x { position: absolute; right: 10px; top: 6px; border: 0; background: none; font-size: 22px; cursor: pointer; color: #9fb0cf; }
+  .braincard .bhead { font-weight: 800; font-size: 17px; }
+  .braincard .bstatus { font-size: 13px; color: #9fb0cf; margin: 2px 0 4px; min-height: 18px; }
+  .braincard .bstatus.live { color: #8ff0c4; }
+  .brainsvg { width: 100%; height: auto; display: block; }
+  .brainsvg .bshape { fill: #24324f; stroke: #5d7bb0; stroke-width: 2; }
+  .brainsvg .bfolds { fill: none; stroke: rgba(160,190,240,.28); stroke-width: 2; stroke-linecap: round; }
+  .brainsvg .bstem { fill: #24324f; stroke: #5d7bb0; stroke-width: 2; }
+  .brainsvg .rg { transition: opacity .9s ease; }
+  .brainsvg .lbl { font: 700 9.5px sans-serif; fill: #dbe6ff; text-anchor: middle; paint-order: stroke; stroke: #0e1424; stroke-width: 3px; pointer-events: none; }
+  .brainsvg.thinking .rg { animation: bwave 1.6s ease-in-out infinite; }
+  @keyframes bwave { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  .blist { display: grid; gap: 6px; margin-top: 6px; }
+  .blist .br { display: grid; grid-template-columns: 22px 1fr; gap: 0 8px; align-items: start; font-size: 13px; }
+  .blist .br em { grid-column: 1; grid-row: 1 / span 3; font-style: normal; font-size: 16px; }
+  .blist .br b { font-size: 13px; grid-column: 2; } .blist .br span { grid-column: 2; color: #b9c7e4; font-size: 12.5px; line-height: 1.35; }
+  .blist .meter { grid-column: 2; height: 5px; border-radius: 9px; background: rgba(255,255,255,.1); overflow: hidden; margin: 2px 0 1px; }
+  .blist .meter i { display: block; height: 100%; border-radius: 9px; transition: width .9s ease; }
+  .braincard .bfoot { margin-top: 8px; font-size: 11.5px; color: #8193b8; }
   .livecard { position: relative; background: #fffaf0; border-radius: 16px; padding: 14px 14px 12px; width: 100%; max-width: 440px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
   .livecard .x { position: absolute; right: 10px; top: 6px; border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--muted); }
   .livecard .ltitle { font-weight: 700; margin: 2px 0 8px; }
@@ -348,6 +368,7 @@
     <div class="controls">
       <button class="fab" id="soundBtn" type="button" aria-pressed="false" title="Sound: birds, music and Pino">🔇</button>
       <button class="fab" id="treatBtn" type="button" title="Give Pino a quick treat">🍪 🌱2</button>
+      <button class="fab" id="brainBtn" type="button" title="See inside Pino's brain">🧠</button>
       <button class="fab" id="followBtn" type="button" aria-pressed="false">🎥 Follow</button>
     </div>
   </div>
@@ -382,6 +403,24 @@
     <div class="lhead">🎨 Watching Pino draw</div><div class="ltitle" id="liveTitle"></div>
     <div class="liveart"><div id="liveArt"></div><span class="livepen" id="livePen" hidden>✏️</span></div>
     <div class="livebar"><i id="liveBar"></i></div><div class="livestatus" id="liveStatus"></div><div class="liveidea" id="liveIdea"></div>
+  </div></div>
+  <div class="livewrap" id="brainBox" hidden><div class="braincard">
+    <button type="button" class="x" id="brainClose">×</button>
+    <div class="bhead">🧠 Pino's brain scan</div>
+    <div class="bstatus" id="brainStatus"></div>
+    <svg class="brainsvg" id="brainSvg" viewBox="0 0 320 230" aria-hidden="true">
+      <defs>
+        <clipPath id="brainClip"><path d="M60 150 C20 140 18 80 55 58 C70 22 125 8 170 18 C215 6 275 25 290 70 C312 100 300 150 265 162 C250 190 205 196 180 182 C160 198 120 196 105 176 C85 182 66 170 60 150 Z"/></clipPath>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+      </defs>
+      <path class="bshape" d="M60 150 C20 140 18 80 55 58 C70 22 125 8 170 18 C215 6 275 25 290 70 C312 100 300 150 265 162 C250 190 205 196 180 182 C160 198 120 196 105 176 C85 182 66 170 60 150 Z"/>
+      <g clip-path="url(#brainClip)" id="brainRegions"></g>
+      <path class="bfolds" d="M95 60 C115 75 105 95 125 105 M150 30 C140 60 165 70 150 100 M200 28 C190 55 215 70 205 95 M245 50 C230 75 255 90 245 115 M85 115 C110 120 120 140 145 135 M180 130 C200 120 225 135 250 125 M120 160 C135 150 160 160 175 150"/>
+      <path class="bstem" d="M205 182 C210 200 205 215 198 228 L222 228 C226 212 228 196 226 178 Z"/>
+      <g id="brainLabels"></g>
+    </svg>
+    <div class="blist" id="brainList"></div>
+    <div class="bfoot" id="brainFoot"></div>
   </div></div>
   <div class="letterwrap" id="letterBox" hidden><div class="letterpaper"><div class="lhead">📬 A letter from Pino</div><div class="ldate" id="letterDate"></div><div class="ltext" id="letterText"></div><button type="button" id="letterKeep">Keep it 💌</button></div></div>
 
@@ -2961,6 +3000,88 @@ function friendlyDoing(doing, placeLabel, emoji) {
   if (more.length) out.push(document.createTextNode(" "), el("small", null, `· ${more.join(" - ")}`));
   return out;
 }
+
+// ---- the brain scan: each region lights up for what his brain really did in his last moment
+const BRAIN = [
+  { id: "plan", emoji: "🧭", name: "Choosing", color: "#ffb347", shape: [80, 90, 52, 44], lx: 78, ly: 92 },
+  { id: "move", emoji: "🏃", name: "Moving", color: "#7bd389", shape: [150, 42, 26, 40], lx: 150, ly: 40 },
+  { id: "imagine", emoji: "🎨", name: "Imagination", color: "#d78bff", shape: [205, 58, 40, 34], lx: 206, ly: 52 },
+  { id: "see", emoji: "👀", name: "Seeing", color: "#5ec8ff", shape: [272, 100, 34, 46], lx: 272, ly: 102 },
+  { id: "words", emoji: "💬", name: "Words", color: "#ffd84d", shape: [140, 140, 48, 26], lx: 132, ly: 148 },
+  { id: "feel", emoji: "💗", name: "Feelings", color: "#ff6b8b", shape: [180, 108, 26, 22], lx: 182, ly: 111 },
+  { id: "memory", emoji: "📚", name: "Memory", color: "#4dd8c4", shape: [205, 145, 36, 20], lx: 214, ly: 152 },
+  { id: "learn", emoji: "🌱", name: "Learning", color: "#a3e05a", shape: [250, 160, 30, 20], lx: 254, ly: 166 },
+];
+(function buildBrain() {
+  const NS = "http://www.w3.org/2000/svg", g = $("brainRegions"), lab = $("brainLabels");
+  BRAIN.forEach((r) => {
+    const [cx, cy, rx, ry] = r.shape;
+    const e = document.createElementNS(NS, "ellipse");
+    Object.entries({ cx, cy, rx, ry, fill: r.color, filter: "url(#glow)", class: "rg", id: `rg-${r.id}`, opacity: 0.15 }).forEach(([k, v]) => e.setAttribute(k, v));
+    g.append(e);
+    const t = document.createElementNS(NS, "text"); t.setAttribute("x", r.lx); t.setAttribute("y", r.ly); t.setAttribute("class", "lbl"); t.textContent = `${r.emoji} ${r.name}`;
+    lab.append(t);
+  });
+  BRAIN.forEach((r, i) => $(`rg-${r.id}`).style.animationDelay = `${i * 0.18}s`);
+})();
+// what lit up, worked out from the real record of his last moment
+function brainLevels(s) {
+  const sc = s.scan || {}, k = sc.kind || "", d = `${s.doing || ""} ${sc.detail || ""}`.toLowerCase();
+  const asleep = k === "asleep" || /^(sleep|take a nap)/.test(s.doing || "");
+  const chatted = (s.chats || []).some((c) => Date.now() - c.at < 6 * 60_000);
+  const mood = s.mood?.id, strong = ["lonely", "grumpy", "delighted", "proud"].includes(mood);
+  const L = {}, why = {};
+  if (asleep) {
+    Object.assign(L, { plan: .08, move: .05, imagine: .3, see: .04, words: .06, feel: .15, memory: .25, learn: .1 });
+    why.plan = "Resting. No decisions while he sleeps."; why.imagine = "Quiet. Dreams come when he wakes from a long sleep.";
+    why.memory = "Quiet. Today's memories are all safely in his diary."; why.see = "Eyes closed."; why.feel = "Calm."; why.words = "Quiet.";
+    why.move = "Still, tucked up."; why.learn = "Resting.";
+    return { L, why, asleep };
+  }
+  L.plan = k === "decide" ? 1 : k === "instinct" ? .45 : k === "reflect" ? .6 : .3;
+  why.plan = k === "decide" ? `Weighed ${sc.options} things he could do, and chose: ${sc.detail || s.doing}` : k === "instinct" ? `His brain didn't answer in time, so instinct picked: ${sc.detail || s.doing}` : k === "reflect" ? "Thinking about what he wants next." : "Not deciding right now.";
+  const rec = sc.recalled || [];
+  L.memory = k === "reflect" ? 1 : k === "dream" ? .8 : Math.min(1, .3 + rec.length * .23);
+  why.memory = k === "reflect" ? "Looking back over his last 30 moments." : rec.length ? `Remembered: ${rec.map((x) => `“${x.replace(/^\[[^\]]*\]\s*/, "").replace(/^(.{70}).+$/, "$1…")}”`).join(" · ")}` : "His recent moments, nothing older came to mind.";
+  L.see = sc.saw ? 1 : .12;
+  why.see = k === "look" ? `Looked closely at his finished drawing "${sc.detail}".` : sc.saw ? "Really saw where he was, through a friend's eyes." : "Couldn't see (nobody he knows was watching), so he pictured it from words.";
+  L.feel = strong ? 1 : mood === "content" ? .45 : .75;
+  why.feel = s.mood ? `Feeling ${s.mood.word}: ${s.mood.why}.` : "Calm.";
+  L.words = chatted ? 1 : /journal|letter|read |wrote/.test(d) ? .9 : k === "decide" || k === "reflect" ? .55 : .3;
+  why.words = chatted ? "Chatting with someone right now." : /journal|letter|wrote/.test(d) ? "Writing." : /read /.test(d) ? "Reading." : sc.words ? `Thought it through in words (read about ${sc.words.toLocaleString()} words about himself and his town).` : "Quiet.";
+  L.move = /walk|swing|slide|skip|splash|swim|skate|sled|dance|chase|hop|paddle|play|kick|flop/.test(d) ? 1 : .2;
+  why.move = L.move > .5 ? "On the move!" : "Staying put.";
+  L.imagine = /draw|paint|sketch|dream|imagin|story/.test(d) || k === "draw" || k === "drawing" || k === "dream" ? 1 : /read /.test(d) ? .6 : .2;
+  why.imagine = k === "dream" ? `Dreamed: ${sc.detail}` : k === "drawing" ? `Drawing "${sc.detail}".` : /draw|paint/.test(d) ? "Making art." : /read /.test(d) ? "Picturing the story he's reading." : "Daydreaming a little.";
+  L.learn = ["reflect", "research", "look"].includes(k) ? 1 : .25;
+  why.learn = k === "research" ? `Looked up: "${sc.detail}"` : k === "reflect" ? `Realised: ${sc.detail || "something about himself"}` : k === "look" ? "Writing himself a lesson for his next drawing." : "Getting a little better at whatever he's doing.";
+  return { L, why, asleep };
+}
+function renderBrain(s) {
+  if ($("brainBox").hidden || !s) return;
+  const { L, why, asleep } = brainLevels(s);
+  const sc = s.scan || {}, dueAt = (s.doingSince || 0) + (s.pace || 5) * 60_000;
+  const serverNow = Date.now() + ((s.serverNow || Date.now()) - (s._got || Date.now()));
+  const thinking = !asleep && serverNow >= dueAt - 1000 && (sc.at || 0) < dueAt - 1000 && serverNow - dueAt < 120_000;
+  $("brainSvg").classList.toggle("thinking", thinking);
+  BRAIN.forEach((r) => { $(`rg-${r.id}`).setAttribute("opacity", thinking ? "" : (0.12 + 0.88 * (L[r.id] ?? 0)).toFixed(2)); });
+  const st = $("brainStatus"); st.classList.toggle("live", thinking);
+  const secs = Math.max(0, Math.round((dueAt - serverNow) / 1000));
+  st.textContent = thinking ? "⚡ Thinking right now…" : asleep ? "💤 Asleep: his brain is resting" :
+    `Last thought ${ago(sc.at || s.last_tick_at)}${secs > 0 ? ` · next in about ${secs >= 90 ? Math.round(secs / 60) + " min" : secs + " s"}` : " · thinking any moment"}`;
+  const list = $("brainList"); list.replaceChildren();
+  BRAIN.forEach((r) => {
+    const row = el("div", "br"), m = el("div", "meter"), f = el("i");
+    f.style.width = `${Math.round((L[r.id] ?? 0) * 100)}%`; f.style.background = r.color; m.append(f);
+    row.append(el("em", null, r.emoji), el("b", null, r.name), m, el("span", null, why[r.id] || ""));
+    list.append(row);
+  });
+  $("brainFoot").textContent = sc.ms ? `That thought took ${(sc.ms / 1000).toFixed(1)} s · brain: ${sc.model || "Claude"} · this scan shows what really happened, not a pretend animation` : "This scan shows what really happened in his last moment.";
+}
+$("brainBtn").addEventListener("click", () => { $("brainBox").hidden = false; renderBrain(latest); });
+$("brainClose").addEventListener("click", () => ($("brainBox").hidden = true));
+$("brainBox").addEventListener("click", (e) => { if (e.target === $("brainBox")) $("brainBox").hidden = true; });
+setInterval(() => renderBrain(latest), 1000);
 
 // ---- mood, favourites and goals (Life tab)
 let innerSig = "";

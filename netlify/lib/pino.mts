@@ -177,6 +177,7 @@ export type State = {
   justHabit?: { formed?: string; kept?: string } | null;
   promises?: { what: string; to: string; at: number }[]; // things he told friends he'd do
   keptPromise?: string | null;
+  scan?: BrainScan;                              // what his brain actually did in the last moment (for the brain scan)
   justMirror?: string | null;                    // what he saw in the mirror (he reacts next moment)
   justSawDrawing?: { title: string; saw: string } | null; // he just looked at a drawing he finished
   justFinished?: string | null;                  // a goal he just achieved
@@ -451,6 +452,17 @@ export function keepsPromise(action: string, what: string) {
   const want = promiseWords(what), did = new Set(promiseWords(action));
   const hits = want.filter((w) => did.has(w) || [...did].some((d) => d.startsWith(w.slice(0, 5)) || w.startsWith(d.slice(0, 5))));
   return want.length > 0 && hits.length >= Math.min(2, want.length);
+}
+
+// ---- the brain scan: an honest record of what his brain did each moment
+export type BrainScan = {
+  at: number; kind: "decide" | "instinct" | "reflect" | "dream" | "research" | "look" | "draw" | "drawing" | "asleep";
+  ms?: number; options?: number; recalled?: string[]; saw?: boolean; words?: number; model?: string; detail?: string;
+};
+// the older memories that came to mind (they're in the prompt he just read)
+export function recalledIn(prompt: string) {
+  const m = prompt.match(/Older memories that come to mind:\n((?:- [^\n]*\n?)*)/);
+  return m ? m[1].split("\n").filter(Boolean).map((l) => l.replace(/^- /, "").slice(0, 90)).slice(0, 3) : [];
 }
 
 // What he sees in his mirror: how he really looks right now (his feathers, what he's wearing, holding,
@@ -1193,7 +1205,7 @@ export function publicView(s: State, unread: number, now: number, chats: { at: n
     webLog: (s.webLog ?? []).slice(-30), lookingUp: !!s.pendingLookup, knows: (s.knowledge ?? []).length, curious: (s.curious ?? []).slice(0, 5),
     skills: skillsView(s.skills ?? skillsFromHistory(s.tried)), skillLog: (s.skillLog ?? []).slice(-10),
     mood: s.mood ? { ...s.mood, emoji: MOODS[s.mood.id]?.emoji, word: MOODS[s.mood.id]?.word } : null, moodLog: (s.moodLog ?? []).slice(-12),
-    goals: s.goals ?? [], favs: s.favs ?? {}, habits: s.habits ?? [], fish: fishView(s.fish, now), river: riverView(s.river),
+    goals: s.goals ?? [], favs: s.favs ?? {}, habits: s.habits ?? [], scan: s.scan ?? null, fish: fishView(s.fish, now), river: riverView(s.river),
     exhibit: s.place === "museum" ? exhibitFromAction(s.doing)?.id ?? null : null,
   };
 }

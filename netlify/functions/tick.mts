@@ -2,7 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import {
   applyChoice, applyReflection, buildOptions, decisionPrompt, identityPrompt, instinct,
   parseJSON, readChoice, reflectionPrompt, REFLECT_EVERY, applyVisits, paceMinutes, viewSnapshot, type State,
-  drawingPrompt, sanitizeSvg, artSkill, mustSleep, clockStr, drawingInProgress, tidySvg, learnFrom, stillAsleep, sleepOn, bedtimeOptions, salvageDrawing,
+  drawingPrompt, sanitizeSvg, artSkill, mustSleep, clockStr, drawingInProgress, tidySvg, learnFrom, recalledIn, stillAsleep, sleepOn, bedtimeOptions, salvageDrawing,
 } from "../lib/pino.mts";
 import { ask, hasBrain, lookUp, NoBrain, type Img } from "../lib/brain.mts";
 import { drawingImage, EYES_FRESH_MS, eyesPrompt } from "../lib/sight.mts";
@@ -115,6 +115,7 @@ async function moment(s: State, start: number) {
         const dream = { t: clockStr(s, now), title: String(d.title).slice(0, 80), text: String(d.text).slice(0, 900) };
         s.dreams = [...(s.dreams ?? []), dream].slice(-60); s.justDreamed = dream;
         console.log(`Pino dreamed: ${dream.title}`);
+        s.scan = { at: now, kind: "dream", detail: dream.title };
       }
     } catch (e) { console.log("Dream failed:", (e as Error).message); }
   }
@@ -151,6 +152,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
             facts: (Array.isArray(j.facts) ? j.facts : []).map((f: unknown) => clean(f, 240)).filter(Boolean).slice(0, 3), next: clean(j.next, 120) || undefined };
           s.webLog = [...(s.webLog ?? []), find].slice(-80); s.justLookedUp = find;
           learnFrom(s, find);
+          s.scan = { at: now, kind: "research", detail: find.question };
           s.doing = `searching online: ${find.question}`; s.doingSince = now;
           console.log(`Pino looked up "${find.question}" (${r.searches.length} search${r.searches.length === 1 ? "" : "es"})`);
         } else console.log("Look-up gave no answer:", r.text.slice(0, 200));
@@ -195,6 +197,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
   // asleep: he keeps sleeping (no decision needed) until his nap is over or he's rested
   if (stillAsleep(s, now)) {
     sleepOn(s, now, minutes);
+    s.scan = { at: now, kind: "asleep", detail: s.doing };
     await persist();
     console.log(`Pino is still asleep (${s.doing}), energy ${Math.round(s.needs.energy)}`);
     return;
@@ -213,6 +216,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
       if (j?.saw) {
         done.seen = String(j.saw).slice(0, 300);
         s.justSawDrawing = { title: done.title ?? done.text, saw: done.seen };
+        s.scan = { at: now, kind: "look", saw: true, detail: done.title ?? done.text };
         if (typeof j.lesson === "string" && j.lesson.trim()) { s.art ??= { drawn: 0, lessons: [] }; s.art.lessons = [...s.art.lessons, j.lesson.trim().slice(0, 200)].slice(-12); done.lesson = j.lesson.trim().slice(0, 200); }
         console.log(`Pino looked at his finished drawing "${done.title ?? done.text}": ${done.seen}`);
       }
@@ -223,6 +227,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
   }
   const busy = drawingInProgress(s, now);
   if (busy) {
+    s.scan = { at: now, kind: "drawing", detail: busy.title ?? busy.text };
     s.tick += 1;
     await persist();
     console.log(`Pino is still drawing "${busy.title ?? busy.text}"`);
@@ -234,8 +239,10 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
 
   try {
     if (reflecting) {
+      const t0 = Date.now();
       const { text } = await ask(identityPrompt(s), reflectionPrompt(s), timeLeft(), 1000);
       applyReflection(s, parseJSON(text), now);
+      s.scan = { at: now, kind: "reflect", ms: Date.now() - t0, detail: s.insights.at(-1)?.text?.slice(0, 120) };
       const last = s.memories.at(-1)!;
       s.memories.push({ ...last, place: s.place, action: "reflected on life", thought: s.insights.at(-1)?.text ?? last.thought,
         deltas: {}, note: "", first: false, bored: false });
@@ -267,7 +274,10 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
       const eyes = Netlify.env.get("ANTHROPIC_API_KEY") ? await loadEyes() : null;
       const sees = !!eyes && now - eyes.meta.at < EYES_FRESH_MS && eyes.meta.place === s.place;
       const imgs: Img[] = sees ? [{ media_type: "image/jpeg", data: eyes!.data }] : [];
-      const { text, model } = await ask(identityPrompt(s), decisionPrompt(s, opts, notes, now, friends) + (sees ? eyesPrompt : ""), timeLeft(), 1000, imgs);
+      const sys = identityPrompt(s), prompt = decisionPrompt(s, opts, notes, now, friends) + (sees ? eyesPrompt : "");
+      const t0 = Date.now();
+      const { text, model } = await ask(sys, prompt, timeLeft(), 1000, imgs);
+      s.scan = { at: now, kind: "decide", ms: Date.now() - t0, options: opts.length, recalled: recalledIn(prompt), saw: sees, words: Math.round((sys.length + prompt.length) / 5.5), model };
       if (sees) console.log("Pino could see where he was (a friend's view)");
       ({ idx, thought, note } = readChoice(parseJSON(text), opts.length));
       if (idx < 0) console.log("Brain reply unreadable:", text.slice(0, 300));
@@ -278,6 +288,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
       console.log(s.last_error);
     }
     if (idx < 0) {
+      s.scan = { at: now, kind: "instinct", options: opts.length };
       const inst = instinct(s, opts, now);
       idx = inst.idx;
       thought = thought || inst.thought;
@@ -286,6 +297,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
     const opt = opts[idx];
     const answered = opt.type === "reply" ? notes[0] : undefined;
     const action = applyChoice(s, opt, thought || "...", note, now, brain, answered, minutes);
+    if (s.scan?.at === now) s.scan.detail = action.slice(0, 120);
     // a fresh drawing idea: draw it right away if there's time, otherwise next moment
     if (s.pendingDrawing !== null && hasBrain() && start + HARD_STOP - Date.now() > 14_000) await finishDrawing(s, timeLeft());
     await deliverLetters(s);
