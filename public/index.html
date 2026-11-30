@@ -577,7 +577,7 @@ function buildWorld() {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 1, far: 60 });
   sun.shadow.bias = -0.0015;
-  scene.add(sun);
+  scene.add(sun); scene.add(sun.target);
 
   const M = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
   const add = (mesh, parent = scene, { cast = true, receive = false } = {}) => {
@@ -1966,9 +1966,20 @@ function buildWorld() {
     if (instant) {
       pino.group.position.copy(target); state.path = [];
     } else if (!same) {
-      state.path = place !== state.place ? [JUNCTION.clone(), SPOTS[place].clone(), target.clone()] : [target.clone()];
+      if (place === state.place) state.path = [target.clone()];
+      else {
+        // the forest is reached by its trail; everywhere else through the middle of town
+        const fromForest = state.place === "forest", toForest = place === "forest";
+        state.path = [
+          ...(!fromForest && pino.group.position.distanceTo(JUNCTION) > 8 && SPOTS[state.place] ? [SPOTS[state.place].clone()] : []),
+          ...(fromForest ? FOREST_TRAIL.slice().reverse().map((v) => v.clone()) : []),
+          JUNCTION.clone(),
+          ...(toForest ? FOREST_TRAIL.map((v) => v.clone()) : []),
+          SPOTS[place].clone(), target.clone(),
+        ];
+        if (fromForest && toForest) state.path = [target.clone()];
+      }
       if (state.since && !noCatchUp) fastForward(wallSec() - state.since); // if you got the news late, catch him up to where he really is
-      if (place !== state.place && pino.group.position.distanceTo(JUNCTION) > 8) state.path.unshift(SPOTS[state.place].clone());
     }
     state.look = look; state.place = place; state.doing = doing; state.base = target.clone(); state.wandering = false;
     state.indoor = act?.[3] || null;
@@ -2094,7 +2105,7 @@ function buildWorld() {
       }
     }
     if (newSlot && !state.room) {
-      const still = state.sleeping || state.indoor || state.base.y > 0.05 || /swing|dance|gramophone|next song|sledding|frozen pond|go fishing|skate on|slide about on the frozen river|paddle in the shallows|splash about in the river|go for a swim|paddle my canoe/.test(state.doing);
+      const still = state.sleeping || state.indoor || state.base.y > 0.05 || /swing|dance|gramophone|next song|sledding|frozen pond|go fishing|skate on|slide about on the frozen river|paddle in the shallows|splash about in the river|go for a swim|paddle my canoe|campfire|marshmallow|sparks|listen to the forest|in my tent|stars through/.test(state.doing);
       if (!still) {
         if (slot % 2 === 0) { state.path = [state.base.clone()]; state.wandering = false; }
         else {
@@ -2228,7 +2239,7 @@ function buildWorld() {
       sled.visible = true; sled.position.copy(g.position); sled.rotation.y = g.rotation.y; sled.rotation.x = q < 1 ? 0.3 * (1 - q) : 0;
     } else { sled.visible = hill.visible; sled.position.set(-6.4, 0, 0.2); sled.rotation.set(0, 0.6, 0); }
     harmonica.visible = /play my harmonica/.test(state.doing) && !state.path.length;
-    if (/constellations/.test(state.doing) && !walking) headX = -0.7;
+    if (/constellations|stars through the treetops/.test(state.doing) && !walking) headX = -0.7;
 
     // the penguin teddy: tucked under his wing, hugged close, or sitting where he left it
     if (teddyState) {
@@ -2279,6 +2290,7 @@ function buildWorld() {
     if (!walking && /frozen pond/.test(d)) { g.position.x = POND.x + Math.sin(t * 0.9) * 0.7; g.position.z = POND.z + Math.sin(t * 1.8) * 0.35; g.rotation.y = Math.cos(t * 0.9) > 0 ? Math.PI / 2 : -Math.PI / 2; }
     if (!walking && /puddles/.test(d) && Math.random() < dt * 1.2) state.hop = 0.6;
     riverTick(dt, t, d, walking, g);
+    campTick(dt, t, d, walking, g);
 
     // duck paddling
     const da = t * 0.35; duck.position.set(POND.x + Math.cos(da) * 0.8, 0.1 + Math.sin(t * 3) * 0.015, POND.z + Math.sin(da) * 0.8); duck.rotation.y = -da;
@@ -2287,6 +2299,9 @@ function buildWorld() {
     state.nightF += ((state.night ? 1 : 0) - state.nightF) * Math.min(1, dt * 0.8);
     const f = state.nightF;
     const inMuseum = view.mode !== "town", wl = inMuseum ? 1 : wx.light;
+    // the sunlight (and its shadows), the rain and the snow follow wherever you're looking in town - out to the forest too
+    if (!inMuseum) { const tg = controls.target; sun.position.set(tg.x + 8, 14, tg.z + 7); sun.target.position.set(tg.x, 0, tg.z); rain.position.set(tg.x, 0, tg.z); snow.position.set(tg.x, 0, tg.z); }
+    else if (sun.target.position.lengthSq()) { sun.position.set(8, 14, 7); sun.target.position.set(0, 0, 0); }
     scene.background.lerpColors(inMuseum ? DAY : wx.sky, NIGHT, f); scene.fog.color.copy(scene.background);
     scene.fog.near = inMuseum ? 200 : (wx.fogNear ?? 40); scene.fog.far = inMuseum ? 400 : (wx.fogFar ?? 80);
     hemi.intensity = (1.15 - f * 0.85) * wl + wx.flash * 1.5; sun.intensity = (1.8 - f * 1.45) * (inMuseum ? 1 : wl * wl); sun.color.setRGB(1 - f * 0.45, 0.95 - f * 0.3, 0.86 + f * 0.1);
@@ -2322,7 +2337,7 @@ function buildWorld() {
     controls.update();
     if (view.mode === "town") {
       // don't slide off the edge of the world: keep the view's centre within the town and its river
-      const tg = controls.target, r = Math.hypot(tg.x, tg.z), MAXR = 24;
+      const tg = controls.target, r = Math.hypot(tg.x, tg.z), MAXR = 36;   // far enough to reach the forest campsite
       if (r > MAXR) { const k = MAXR / r, dx = tg.x * (k - 1), dz = tg.z * (k - 1); tg.x += dx; tg.z += dz; camera.position.x += dx; camera.position.z += dz; }
     }
     if (RL) {
@@ -2480,6 +2495,171 @@ function buildWorld() {
     [0.6, 0.86].forEach((f, k) => { const p = a.clone().lerp(b, f).add(side.clone().multiplyScalar(k % 2 ? -1.1 : 1.1)); makeLamp([p.x, p.z], 4 + k); }); // (none right in front of his house)
     const byDock = bankAt(1.4, -1.3); makeLamp([byDock.x, byDock.z], 7);
   }
+  // ================================================================ THE FOREST CAMPSITE (south, past the park and the edge of town)
+  // A pine and birch forest around a clearing: his tent, a stone fire ring with log seats, a woodpile, a water
+  // bucket and a sign. A dirt trail leads there from the middle of town, between the swings and the gallery.
+  const CAMP = V(4, 0, 35);
+  const FOREST_TRAIL = [V(3.2, 0, 6.4), V(3.7, 0, 14), V(3.3, 0, 22), V(3.9, 0, 28), V(4.1, 0, 31.4)];   // walked in this order on the way there
+  const campAt = (x, z) => CAMP.clone().add(V(x, 0, z));
+  ground.geometry.dispose(); ground.geometry = new THREE.CircleGeometry(60, 72).rotateX(-Math.PI / 2);   // the world got bigger
+  {
+    const nearTrail = (p, r) => [JUNCTION, ...FOREST_TRAIL, campAt(0, 0)].some((a, i, arr) => {
+      if (!i) return false; const b = arr[i - 1], ab = a.clone().sub(b), t = Math.max(0, Math.min(1, V(p.x - b.x, 0, p.z - b.z).dot(ab) / ab.lengthSq()));
+      return b.clone().add(ab.multiplyScalar(t)).distanceTo(V(p.x, 0, p.z)) < r;
+    });
+    // the hills that were standing where the forest grows make way for it
+    scene.children.filter((o) => o.userData.hill && (o.position.distanceTo(CAMP) < 12 || nearTrail(o.position, 4))).forEach((o) => (o.visible = false));
+    // the trail: sand from the town square to the edge of town, then a dirt path into the trees
+    strip(JUNCTION, FOREST_TRAIL[0], 1.0);
+    const dirt = M(0x9c7a52, { flatShading: false });
+    const trailPts = [...FOREST_TRAIL, campAt(0, -1.2)];
+    for (let i = 1; i < trailPts.length; i++) {
+      const a = trailPts[i - 1], b = trailPts[i], d = b.clone().sub(a);
+      const m = add(box(0.9, 0.03, d.length() + 0.5, dirt), scene, { cast: false, receive: true });
+      m.position.copy(a).add(b).multiplyScalar(0.5); m.position.y = 0.017; m.rotation.y = Math.atan2(d.x, d.z);
+    }
+    // the trees: instanced, so a whole forest costs about as much to draw as a handful of trees
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const spots = [];
+    for (let k = 0; k < 900 && spots.length < 150; k++) {
+      const a = rnd() * Math.PI * 2, r = 5.2 + Math.pow(rnd(), 0.8) * 13;
+      const p = CAMP.clone().add(V(Math.cos(a) * r * 1.15, 0, Math.sin(a) * r));
+      if (p.length() < 21 || p.length() > 57 || nearTrail(p, 2.3) || nearRiver(p, RHALF + 2.5)) continue;
+      const south = p.z - CAMP.z; if (south > 1.5 && Math.abs(p.x - CAMP.x) < south * 0.85 + 2.5) continue;   // an opening to the south, so you can see in
+      if (spots.some((q) => q.distanceTo(p) < 1.6)) continue;
+      spots.push(p);
+    }
+    // a few trees line the trail on the way in, so you walk into the woods
+    for (let z = 21; z < 31; z += 1.7) for (const side of [-1, 1]) {
+      const p = V(3.7 + side * (2.6 + rnd() * 1.6), 0, z + rnd());
+      if (!nearTrail(p, 2.2) && !spots.some((q) => q.distanceTo(p) < 1.5)) spots.push(p);
+    }
+    const pines = spots.filter((_, i) => i % 3 !== 2), birches = spots.filter((_, i) => i % 3 === 2);
+    const dummy = new THREE.Object3D();
+    const inst = (geo, mat, list, place, { shadow = true } = {}) => {
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((p, i) => { place(dummy, p, i); dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix); });
+      im.castShadow = shadow; im.receiveShadow = false; scene.add(im); return im;
+    };
+    const darkPine = M(0x3d7a45), sizeOf = (i) => 0.9 + ((i * 37) % 10) / 10 * 0.7;
+    const at = (h, s = 1) => (d, p, i) => { const k = sizeOf(i); d.position.set(p.x, h * k, p.z); d.scale.set(k * s, k, k * s); d.rotation.set(0, i, 0); };
+    inst(new THREE.BoxGeometry(0.32, 1, 0.32), trunkMat, pines, at(0.5));
+    inst(new THREE.ConeGeometry(1.2, 2.2, 7), darkPine, pines, at(1.9));
+    inst(new THREE.ConeGeometry(0.95, 1.8, 7), darkPine, pines, at(2.9));
+    inst(new THREE.ConeGeometry(0.62, 1.3, 7), darkPine, pines, at(3.7));
+    const birchBark = M(0xeeeae0);
+    inst(new THREE.CylinderGeometry(0.13, 0.17, 3.2, 7), birchBark, birches, at(1.6));
+    const canopy = inst(new THREE.IcosahedronGeometry(1.05, 0), leafMat, birches, (d, p, i) => { const k = sizeOf(i); d.position.set(p.x, 3.4 * k, p.z); d.scale.set(k, k * 1.25, k); d.rotation.set(0, i, 0); });
+    treeLeaves.push(canopy);   // birch leaves turn with the seasons, and drop in winter like the big park tree
+  }
+  // the clearing
+  const clearMat = M(0x8c7a55, { flatShading: false });
+  add(new THREE.Mesh(new THREE.CircleGeometry(4.6, 32).rotateX(-Math.PI / 2), clearMat), scene, { cast: false, receive: true }).position.copy(CAMP).setY(0.02);
+  // the stone fire ring, with firewood laid inside
+  const FIRE = campAt(0, 0.5);
+  const fireRing = new THREE.Group(); fireRing.position.copy(FIRE); scene.add(fireRing);
+  const stoneM = M(0x8d8a84);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.17 + (i % 3) * 0.03, 0), stoneM), fireRing); r.position.set(Math.cos(a) * 0.62, 0.1, Math.sin(a) * 0.62); r.rotation.set(i, i * 2, 0); }
+  add(new THREE.Mesh(new THREE.CircleGeometry(0.5, 16).rotateX(-Math.PI / 2), M(0x3b3330)), fireRing, { cast: false }).position.y = 0.03;
+  const logM = M(0x7a5232), cutM = M(0xd6b37e);
+  for (const r of [0.5, -0.5, 1.6]) { const l = add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.75, 6), logM), fireRing); l.rotation.set(0.35, r, Math.PI / 2 - 0.25); l.position.y = 0.17; }
+  // the flames (only when he's lit it) and their warm light
+  const flameGroup = new THREE.Group(); flameGroup.position.y = 0.12; fireRing.add(flameGroup); flameGroup.visible = false;
+  const campFlames = [[0xff7a1a, 0.26, 0.75, 0, 0], [0xffb52e, 0.19, 0.6, 0.1, 0.06], [0xffe066, 0.11, 0.42, -0.06, -0.04], [0xff9a2a, 0.15, 0.5, -0.12, 0.1]].map(([c, r, h, x, z]) => {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.92 }));
+    f.position.set(x, h / 2, z); f.userData.h = h; flameGroup.add(f); return f;
+  });
+  const fireGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffa040 }));
+  fireGlow.position.copy(FIRE).add(V(0, 0.55, 0)); fireGlow.scale.setScalar(2.4); scene.add(fireGlow);
+  const firePool = add(new THREE.Mesh(new THREE.CircleGeometry(3.2, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xff9a40 })), scene, { cast: false });
+  firePool.position.copy(FIRE).setY(0.04);
+  const fireLight = new THREE.PointLight(0xff9a40, 0, 9, 1.6); fireLight.position.copy(FIRE).add(V(0, 0.8, 0)); scene.add(fireLight);
+  const sparkTex = (() => { const c = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }), x = c.getContext("2d"); const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, "rgba(255,240,180,1)"); g.addColorStop(0.4, "rgba(255,150,40,0.9)"); g.addColorStop(1, "rgba(255,90,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+  const smokeTex = (() => { const c = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(200,200,200,0.55)"); g.addColorStop(1, "rgba(200,200,200,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  // log seats round the fire
+  const SEAT1 = campAt(-1.75, 0.7), SEAT2 = campAt(1.55, 1.75);
+  for (const [p, ry] of [[SEAT1, 0.25], [SEAT2, -0.9]]) {
+    const l = add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.5, 9), logM), scene, { receive: true }); l.position.copy(p).setY(0.24); l.rotation.set(0, ry, Math.PI / 2);
+    for (const e of [-0.75, 0.75]) { const c = add(new THREE.Mesh(new THREE.CircleGeometry(0.23, 9), cutM), l, { cast: false }); c.position.y = e * 1.002; c.rotation.x = e > 0 ? -Math.PI / 2 : Math.PI / 2; }
+  }
+  // his little canvas tent, door facing the fire
+  const tent = new THREE.Group(); tent.position.copy(campAt(-1.3, -2.3)); tent.rotation.y = 0.35; scene.add(tent);
+  {
+    const tri = new THREE.Shape(); tri.moveTo(-0.95, 0); tri.lineTo(0.95, 0); tri.lineTo(0, 1.25); tri.lineTo(-0.95, 0);
+    const canvasM = M(0xd9803a), flapM = M(0x5a3a22);
+    const body = add(new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 1.9, bevelEnabled: false }), canvasM), tent); body.position.z = -0.95;
+    const door = add(new THREE.Mesh(new THREE.ShapeGeometry((() => { const d = new THREE.Shape(); d.moveTo(-0.42, 0); d.lineTo(0.42, 0); d.lineTo(0, 0.85); d.lineTo(-0.42, 0); return d; })()), flapM), tent, { cast: false });
+    door.position.set(0, 0.01, 0.96);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.45, 5), logM), tent).position.set(0, 0.72, 1.0);
+    for (const [x, z] of [[-1.05, 1.05], [1.05, 1.05], [-1.05, -1.05], [1.05, -1.05]]) add(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.18, 4), M(0xbbbbbb)), tent).position.set(x, 0.05, z);
+  }
+  // the woodpile: as many logs as sticks he's gathered
+  const woodpile = new THREE.Group(); woodpile.position.copy(campAt(2.5, -1.5)); woodpile.rotation.y = -0.4; scene.add(woodpile);
+  const woodLogs = [];
+  for (let i = 0; i < 9; i++) {
+    const row = i < 4 ? 0 : i < 7 ? 1 : 2, n = [4, 3, 2][row], k = row === 0 ? i : row === 1 ? i - 4 : i - 7;
+    const l = add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.8, 6), logM), woodpile); l.rotation.x = Math.PI / 2;
+    l.position.set((k - (n - 1) / 2) * 0.21, 0.1 + row * 0.18, 0); woodLogs.push(l);
+  }
+  // the water bucket, always ready by the fire
+  const bucket = new THREE.Group(); bucket.position.copy(campAt(0.95, 1.4)); scene.add(bucket);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.3, 10, 1, true), M(0x7f9aa8, { side: THREE.DoubleSide, metalness: 0.4, roughness: 0.5 })), bucket).position.y = 0.15;
+  add(new THREE.Mesh(new THREE.CircleGeometry(0.15, 10).rotateX(-Math.PI / 2), M(0x4f8fc0)), bucket, { cast: false }).position.y = 0.26;
+  add(new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 4, 12, Math.PI), M(0x555555)), bucket).position.y = 0.3;
+  // the sign at the edge of the clearing
+  const sign = new THREE.Group(); sign.position.copy(campAt(1.3, -3.9)); sign.rotation.y = Math.PI + 0.2; scene.add(sign);
+  for (const x of [-0.45, 0.45]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 5), logM), sign).position.set(x, 0.6, 0);
+  add(box(1.2, 0.42, 0.06, M(0x9b6b43)), sign).position.y = 1.0;
+  add(new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.34), new THREE.MeshBasicMaterial({ map: textTexture("CAMP PINO", "#9b6b43", "#fff3d6", 384, 112, 64) })), sign).position.set(0, 1.0, -0.035);
+  sign.children.at(-1).rotation.y = Math.PI;
+  // blueberry bushes at the edge of the clearing (summer)
+  const berries = new THREE.Group(); scene.add(berries);
+  for (const [x, z] of [[-3.6, 1.0], [-3.1, 2.1], [-3.9, -0.3]]) {
+    const b = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), M(0x3f7f3a)), berries); b.position.copy(campAt(x, z)).setY(0.3); b.scale.y = 0.8;
+    for (let i = 0; i < 7; i++) add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), M(0x3a4a9a)), b).position.set(Math.cos(i * 1.7) * 0.38, 0.05 + (i % 3) * 0.1, Math.sin(i * 1.7) * 0.38);
+  }
+  // a toasting stick with a marshmallow on the end
+  const toastStick = new THREE.Group(); toastStick.visible = false; pino.group.add(toastStick);
+  { const st = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 1.0, 5), logM), toastStick, { cast: false }); st.position.set(0.2, 0.68, 0.64); st.rotation.x = 1.2; st.scale.y = 1.12;
+    const mm = add(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 8), M(0xfff6e8)), toastStick, { cast: false }); mm.position.set(0.2, 0.9, 1.15); mm.rotation.x = 1.2; toastStick.userData.mm = mm.material; }
+  // where he goes for each thing there (checked before everything else)
+  SPOTS.forest = campAt(0.5, -3.0); LOOK.forest = FIRE.clone();
+  ACT.unshift(
+    [/toast a marshmallow/, campAt(1.85, 0.1), FIRE.clone()],   // well back from the flames (he's drawn at 1.45x): only the marshmallow goes near
+    [/warm my feathers|watch the sparks/, SEAT1.clone().setY(0.44), FIRE.clone()],
+    [/sing a campfire song|sit on a log and listen/, SEAT2.clone().setY(0.44), FIRE.clone()],
+    [/light a campfire|put out the campfire/, campAt(0.1, -0.45), FIRE.clone()],
+    [/gather sticks for the campfire/, campAt(3.4, -0.4), campAt(6, -1)],
+    [/animal tracks/, campAt(0.2, -5.2), campAt(0.4, -9)],
+    [/take a nap in my tent/, campAt(-1.05, -1.5), FIRE.clone()],
+    [/stars through the treetops/, campAt(0.9, -1.3), FIRE.clone()],
+    [/wild blueberries/, campAt(-2.8, 1.2), campAt(-3.6, 1.0)],
+    [/crunch through the fallen leaves/, campAt(0.3, -6.5), campAt(0.3, -2)],
+  );
+  const camp = { lit: false, wood: 0, smokeUntil: 0 };
+  function setCamp(c) {
+    const was = camp.lit; camp.lit = !!c?.lit; camp.wood = c?.wood || 0;
+    if (was && !camp.lit) camp.smokeUntil = performance.now() / 1000 + 25;   // just put out: a hissing cloud of smoke for a bit
+    woodLogs.forEach((l, i) => (l.visible = i < Math.min(9, camp.wood)));
+  }
+  function campTick(dt, t, d, walking, g) {
+    flameGroup.visible = camp.lit;
+    const k = camp.lit ? 1 : 0, night = state.nightF;
+    fireLight.intensity = k * (3 + night * 9) * (0.85 + Math.sin(t * 13) * 0.08 + Math.sin(t * 29) * 0.06);
+    fireGlow.material.opacity = k * (0.35 + night * 0.55); firePool.material.opacity = k * (0.15 + night * 0.5);
+    if (camp.lit) {
+      campFlames.forEach((f, i) => { f.scale.y = 0.75 + Math.abs(Math.sin(t * (6 + i * 1.7) + i)) * 0.55; f.scale.x = f.scale.z = 0.85 + Math.sin(t * 11 + i) * 0.12; f.rotation.y = t * (i % 2 ? 1 : -1); });
+      if (Math.random() < dt * 5) spawn(sparkTex, FIRE.clone().add(V(0, 0.5, 0)), { vy: 1.1 + Math.random(), life: 1.1, size: 0.09, spread: 0.35 });
+      if (Math.random() < dt * 1.2) spawn(smokeTex, FIRE.clone().add(V(0, 1.0, 0)), { vy: 0.6, life: 3.5, size: 0.7, spread: 0.2 });
+    } else if (performance.now() / 1000 < camp.smokeUntil && Math.random() < dt * 4) {
+      spawn(smokeTex, FIRE.clone().add(V(0, 0.3, 0)), { vy: 0.7, life: 3, size: 0.8, spread: 0.4 });
+    }
+    const toasting = !walking && /toast a marshmallow/.test(d);
+    toastStick.visible = toasting;
+    if (toasting) toastStick.userData.mm.color.setHex(Math.sin(t * 0.25) > 0.6 ? 0xd9a35c : 0xfff1dc);   // turning golden
+    berries.visible = wx.season === "summer" && !wx.snowy;
+    clearMat.color.setHex(wx.snowy ? 0xe4eaec : 0x8c7a55);
+  }
   // the canoe (a gift): tied up beside the dock; when he paddles it, it carries him up and down the river
   const canoe = new THREE.Group(); scene.add(canoe); canoe.visible = false;
   {
@@ -2581,7 +2761,7 @@ function buildWorld() {
 
   return {
     snapshot,
-    setRiver,
+    setRiver, setCamp,
     setActivity,
     setNight: (n) => (state.night = n),
     setFollow: (on) => (state.follow = on),
@@ -2818,7 +2998,7 @@ function render(s) {
   if (world) { world.setOwned(s.owned || []); world.setGallery(s.galleryWall || []); world.setWalls(s.walls); world.setMore(s.more, s.owned || []); world.setLayouts(s.furniture); }
   renderWeather(s);
   renderMuseum(s);
-  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
+  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); world.setCamp(s.camp || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
   checkLetters(s);
   renderBoost(s);
   renderDreams(s);

@@ -9,6 +9,7 @@ import { birdsAtFeeder, cocoaWeather, doMore, harmonicaSkill, moreActivities, mo
 import { SONG_BY_ID, nextSong, randomSong, silence, songsOwned, type Music } from "./music.mts";
 import { recall, recallKnowledge } from "./memory.mts";
 import { doRiver, newRiver, riverActivities, riverLine, riverView, type River } from "./river.mts";
+import { campActivities, campLine, campView, doCamp, leaveCamp, newCamp, type Camp } from "./camp.mts";
 import { doFish, FISH_GIFT, fishActivities, fishLines, fishView, newFish, type Fish } from "./fish.mts";
 import { habitLines, noteHabit, type Habit, type HabitLog } from "./life.mts";
 import { applyGoals, bondLabel, bondOf, favLines, favourites, FAV_KINDS, goalLines, MOODS, moodLine, nextMood, topTopics, type Favs, type Goal, type Mood } from "./life.mts";
@@ -96,6 +97,11 @@ export const PLACES: Record<string, Place> = {
     desc: "the river past your garden on the west side of town - a stretch of the real St. Clair River, with a little wooden dock, reeds and smooth stones. It freezes over after days of hard cold",
     activities: {}, // depends on the season and the ice (see river.mts)
   },
+  forest: {
+    label: "forest campsite",
+    desc: "a pine and birch forest a longer walk south, past the park and the edge of town, with a quiet clearing: your little canvas tent, a stone fire ring with log seats, a woodpile and a water bucket. Birds and squirrels everywhere, and animal tracks on the trail",
+    activities: {}, // depends on the fire, the woodpile, the season and the time of day (see camp.mts)
+  },
   museum: {
     label: "museum",
     desc: "the grand town museum with a dome and stone columns, full of real treasures from around the world: famous paintings, a T. rex skeleton, ancient wonders like the Rosetta Stone, and things from space. Every exhibit has a plaque that tells its true story",
@@ -103,7 +109,7 @@ export const PLACES: Record<string, Place> = {
   },
 };
 // places that are outdoors (weather reaches him there)
-export const OUTDOORS = new Set(["park", "gallery", "vending", "garden", "river"]);
+export const OUTDOORS = new Set(["park", "gallery", "vending", "garden", "river", "forest"]);
 
 // ---------------------------------------------------------------------------
 // State
@@ -166,6 +172,7 @@ export type State = {
   knowledge?: Fact[];                            // facts he has learned from his own research (he builds on them)
   curious?: string[];                            // questions he wants to look up next (from research and reflection)
   fish?: Fish;                                   // his pet betta fish (once someone gives him one)
+  camp?: Camp;                                   // the forest campsite: woodpile, campfire, animal tracks found
   river?: River;                                 // the river on the west side of town (ice, fish caught, skating)
   mood?: Mood;                                   // how he feels overall - it lingers
   moodLog?: { t: string; id: string; why: string }[];
@@ -280,6 +287,7 @@ export function activitiesAt(s: State, place: string): Record<string, Effects> {
   if (place === "museum") for (const e of EXHIBITS) acts[exhibitAction(e)] = { joy: 7, energy: -1 };
   if (place === "garden") Object.assign(acts, gardenActivities(s.garden ?? newGarden(Date.now()), Date.now()));
   if (place === "river") Object.assign(acts, riverActivities(s.river, s.weather, season(Date.now()).name, s.gifts?.received ?? [], isNight(Date.now()) || s.weather?.day === false));
+  if (place === "forest") Object.assign(acts, campActivities(s.camp, s.weather, season(Date.now()).name, isNight(Date.now()), isNight(Date.now()) || s.weather?.day === false, Date.now()));
   const w = s.weather, sea = season(Date.now()).name;
   if (place === "park") {
     // the seasons and the real weather change what there is to do
@@ -390,7 +398,7 @@ export function buildOptions(s: State, notes: Note[], pals: Pal[] = []): Option[
       : `${a} (here at the ${PLACES[here].label})`,
   }));
   for (const [k, p] of Object.entries(PLACES)) {
-    if (k !== here) opts.push({ type: "go", name: k, label: `walk to the ${p.label}` });
+    if (k !== here) opts.push({ type: "go", name: k, label: `walk to the ${p.label}${k === "forest" || here === "forest" ? " (a longer walk - the forest is past the edge of town)" : ""}` });
   }
   if (notes.length) {
     opts.push({ type: "reply", name: "reply to a visitor's note", label: 'reply to the visitor\'s note (write your reply in "note")' });
@@ -508,6 +516,7 @@ export function townDescription(s: State) {
     ...moreLines(s.more ?? {}, s.gifts?.received ?? [], s.weather, isNight(Date.now()) || s.weather?.day === false, Date.now()).map((l) => `- ${l}`),
     ...(s.fish ? [`- ${fishLines(s.fish, Date.now())}`] : []),
     `- ${riverLine(s.river, s.weather, s.gifts?.received ?? [])}`,
+    `- ${campLine(s.camp, s.weather, Date.now())}`,
     ...((s.pocket ?? []).length ? [`- In your pocket, waiting to go on your treasure shelf at home: ${(s.pocket ?? []).map((f) => TREASURE_BY_ID[f.id]?.name).join(", ")}. (You can only shelve them once you're home.)`] : []),
     `- Your treasure shelf at home: ${(s.treasures ?? []).length ? (s.treasures ?? []).map((f) => TREASURE_BY_ID[f.id]?.name).filter(Boolean).join(", ") : "empty so far - keep an eye out for little treasures when you're out and about"}.`,
     `- The weather in town right now: ${weatherLine(s.weather, Date.now())}`,
@@ -773,9 +782,11 @@ export function applyChoice(
     deltas = { joy: 9, energy: -2 };
     note = text;
   } else if (opt.type === "go") {
+    const far = opt.name === "forest" || s.place === "forest";
+    const doused = s.place === "forest" ? leaveCamp(s.camp, now) : ""; // he never walks away from a burning campfire
     s.place = opt.name;
-    deltas = { energy: -2, food: -2 };             // walking works up an appetite
-    action = `walked to the ${PLACES[opt.name].label}`;
+    deltas = far ? { energy: -4, food: -3 } : { energy: -2, food: -2 };             // walking works up an appetite
+    action = `${doused}walked to the ${PLACES[opt.name].label}`;
     note = "";
   } else {
     action = opt.name;
@@ -839,6 +850,11 @@ export function applyChoice(
     s.river ??= newRiver(now);
     const rv = doRiver(s.river, action, t, { fishing: levelOf(s.skills?.fishing ?? 0), skating: levelOf(s.skills?.skating ?? 0), swimming: levelOf(s.skills?.swimming ?? 0), canoeing: levelOf(s.skills?.canoeing ?? 0) });
     if (rv) { action = `${action} - ${rv.note}`; if (rv.learned) s.justLearned = rv.learned; }
+    if (here === "forest") {
+      s.camp ??= newCamp();
+      const cp = doCamp(s.camp, action, t, levelOf(s.skills?.camping ?? 0), s.weather, now);
+      if (cp) { action = `${action} - ${cp.note}`; if (cp.learned) s.justLearned = cp.learned; }
+    }
     if (action === "look at myself in the mirror") {
       const first = !s.tried["look at myself in the mirror"] || s.tried["look at myself in the mirror"] <= 1;
       s.justMirror = mirrorView(s, now);
@@ -1205,7 +1221,7 @@ export function publicView(s: State, unread: number, now: number, chats: { at: n
     webLog: (s.webLog ?? []).slice(-30), lookingUp: !!s.pendingLookup, knows: (s.knowledge ?? []).length, curious: (s.curious ?? []).slice(0, 5),
     skills: skillsView(s.skills ?? skillsFromHistory(s.tried)), skillLog: (s.skillLog ?? []).slice(-10),
     mood: s.mood ? { ...s.mood, emoji: MOODS[s.mood.id]?.emoji, word: MOODS[s.mood.id]?.word } : null, moodLog: (s.moodLog ?? []).slice(-12),
-    goals: s.goals ?? [], favs: s.favs ?? {}, habits: s.habits ?? [], scan: s.scan ?? null, fish: fishView(s.fish, now), river: riverView(s.river),
+    goals: s.goals ?? [], favs: s.favs ?? {}, habits: s.habits ?? [], scan: s.scan ?? null, fish: fishView(s.fish, now), river: riverView(s.river), camp: campView(s.camp, now),
     exhibit: s.place === "museum" ? exhibitFromAction(s.doing)?.id ?? null : null,
   };
 }
