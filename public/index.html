@@ -2337,7 +2337,7 @@ function buildWorld() {
     controls.update();
     if (view.mode === "town") {
       // don't slide off the edge of the world: keep the view's centre within the town and its river
-      const tg = controls.target, r = Math.hypot(tg.x, tg.z), MAXR = 36;   // far enough to reach the forest campsite
+      const tg = controls.target, r = Math.hypot(tg.x, tg.z), MAXR = 44;   // far enough to reach the forest campsite and its pond
       if (r > MAXR) { const k = MAXR / r, dx = tg.x * (k - 1), dz = tg.z * (k - 1); tg.x += dx; tg.z += dz; camera.position.x += dx; camera.position.z += dz; }
     }
     if (RL) {
@@ -2401,8 +2401,11 @@ function buildWorld() {
   }
 
   // ================================================================ THE RIVER (west side, past the garden)
-  const RIVER_PTS = [V(-14, 0, -40), V(-18.5, 0, -24), V(-21.5, 0, -10), V(-22, 0, 2), V(-20, 0, 14), V(-14, 0, 26), V(-6, 0, 40)];
+  // the river comes down the west side of town, winds past the forest and ends in a little pond just south of the campsite
+  const FOREST_POND = V(2.6, 0, 45), POND_R = 4.2;
+  const RIVER_PTS = [V(-14, 0, -40), V(-18.5, 0, -24), V(-21.5, 0, -10), V(-22, 0, 2), V(-20, 0, 14), V(-15.5, 0, 26), V(-10.5, 0, 36), V(-4.5, 0, 42.5), V(0.2, 0, 44.6)];
   const riverCurve = new THREE.CatmullRomCurve3(RIVER_PTS);
+  const UK = 113 / riverCurve.getLength();   // (the river used to be ~113 long; swims and paddles cover the same distance as before)
   const RHALF = 1.9, RSEG = 160;
   function ribbon(half, y, mat, uvScale = 1) {
     const pos = [], uv = [], idx = [];
@@ -2433,6 +2436,25 @@ function buildWorld() {
   const waterMatR = new THREE.MeshStandardMaterial({ map: flowTex, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.92 });
   const iceMatR = new THREE.MeshStandardMaterial({ map: iceTex, roughness: 0.35, metalness: 0.05 });
   const riverWater = ribbon(RHALF, 0.03, waterMatR);
+  // the forest pond: still water (no current), a sandy bank, lily pads in summer; it freezes with the river
+  const fpShape = (r, wob) => { const sh = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, k = r * (1 + Math.sin(a * 3 + 1) * wob + Math.cos(a * 5) * wob * 0.5); i ? sh.lineTo(Math.cos(a) * k, Math.sin(a) * k * 0.8) : sh.moveTo(Math.cos(a) * k, Math.sin(a) * k * 0.8); } return sh; };
+  const fpBank = add(new THREE.Mesh(new THREE.ShapeGeometry(fpShape(POND_R + 0.9, 0.06), 40).rotateX(-Math.PI / 2), bankMat), scene, { cast: false, receive: true });
+  fpBank.position.copy(FOREST_POND).setY(0.013);
+  const fpWaterMat = new THREE.MeshStandardMaterial({ color: 0x4a93c4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.93 });
+  const fpWater = add(new THREE.Mesh(new THREE.ShapeGeometry(fpShape(POND_R, 0.06), 40).rotateX(-Math.PI / 2), fpWaterMat), scene, { cast: false, receive: true });
+  fpWater.position.copy(FOREST_POND).setY(0.034);
+  const fpLily = new THREE.Group(); scene.add(fpLily);
+  for (const [x, z, r] of [[1.4, 0.8, 0.32], [1.9, -0.4, 0.26], [-1.6, 1.4, 0.3], [0.4, 2.0, 0.24], [-0.9, -1.6, 0.28], [2.2, 1.6, 0.22]]) {
+    const pad = add(new THREE.Mesh(new THREE.CircleGeometry(r, 12, 0.3, Math.PI * 2 - 0.3).rotateX(-Math.PI / 2), M(0x4f8f3a, { side: THREE.DoubleSide })), fpLily, { cast: false });
+    pad.position.copy(FOREST_POND).add(V(x, 0.045, z)); pad.rotation.y = x * 3;
+  }
+  { const fl = add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.12, 6), M(0xf7c6d9)), fpLily, { cast: false }); fl.position.copy(FOREST_POND).add(V(1.4, 0.1, 0.8)); }
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2 + (i % 3) * 0.1; if (Math.abs(a - Math.PI * 1.5) < 0.5) continue;   // the camp-side shore stays open
+    const at = FOREST_POND.clone().add(V(Math.cos(a) * (POND_R + 0.35), 0, Math.sin(a) * (POND_R + 0.35) * 0.8));
+    if (i % 3 === 0) { const rk = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 + (i % 4) * 0.05, 0), M(0x9a958c)), scene); rk.position.copy(at).setY(0.07); }
+    else for (let k = 0; k < 3; k++) { const rd = add(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.7 + k * 0.15, 4), M(0x6f8f3a)), scene, { cast: false }); rd.position.copy(at).add(V(k * 0.08, 0.35 + k * 0.07, k * 0.05)); }
+  }
   // ice creeping out from the banks when it's starting to freeze
   const edgeIce = new THREE.Group(); scene.add(edgeIce); edgeIce.visible = false;
   for (const side of [1, -1]) {
@@ -2525,6 +2547,7 @@ function buildWorld() {
       const a = rnd() * Math.PI * 2, r = 5.2 + Math.pow(rnd(), 0.8) * 13;
       const p = CAMP.clone().add(V(Math.cos(a) * r * 1.15, 0, Math.sin(a) * r));
       if (p.length() < 21 || p.length() > 57 || nearTrail(p, 2.3) || nearRiver(p, RHALF + 2.5)) continue;
+      if (p.distanceTo(FOREST_POND) < POND_R + 2.6) continue;
       const south = p.z - CAMP.z; if (south > 1.5 && Math.abs(p.x - CAMP.x) < south * 0.85 + 2.5) continue;   // an opening to the south, so you can see in
       if (spots.some((q) => q.distanceTo(p) < 1.6)) continue;
       spots.push(p);
@@ -2635,6 +2658,8 @@ function buildWorld() {
     [/stars through the treetops/, campAt(0.9, -1.3), FIRE.clone()],
     [/wild blueberries/, campAt(-2.8, 1.2), campAt(-3.6, 1.0)],
     [/crunch through the fallen leaves/, campAt(0.3, -6.5), campAt(0.3, -2)],
+    [/skip stones|slide pebbles across the frozen forest pond/, FOREST_POND.clone().add(V(0.2, 0, -POND_R * 0.8 - 0.7)), FOREST_POND.clone()],
+    [/frogs at the forest pond|sit by the forest pond/, FOREST_POND.clone().add(V(-1.6, 0, -POND_R * 0.8 - 0.4)), FOREST_POND.clone()],
   );
   const camp = { lit: false, wood: 0, smokeUntil: 0 };
   function setCamp(c) {
@@ -2680,6 +2705,8 @@ function buildWorld() {
     river.frozen = !!r?.frozen; river.icy = !!r?.icy; river.skate = skatingLevel || 0; river.swim = swimLevel || 0; river.canoe = canoeLevel || 0;
     drawBoard(r?.species || {}, r?.allFish || []);
     riverWater.material = river.frozen ? iceMatR : waterMatR;
+    fpWater.material = river.frozen ? iceMatR : fpWaterMat; fpLily.visible = !river.frozen && !river.icy && ["spring", "summer"].includes(wx.season);
+    fpWaterMat.color.setHex(wx.snowy || river.icy ? 0x9fc1d6 : 0x4a93c4);
     edgeIce.visible = river.icy;
     waterMatR.color.setHex(wx.snowy || river.icy ? 0xc9dbe6 : 0xffffff);
   }
@@ -2695,7 +2722,7 @@ function buildWorld() {
     // skating: wobbly and falling over at first; gliding, skating backwards and spinning with practice
     if (!walking && river.frozen && /skate on|slide about on the frozen river/.test(d)) {
       const lvl = /skate on/.test(d) ? river.skate : 1, sp = 0.25 + lvl * 0.07;
-      const u = Math.min(0.99, Math.max(0.01, RU + Math.sin(t * sp) * 0.035)), p = riverCurve.getPointAt(u), tg = riverCurve.getTangentAt(u);
+      const u = Math.min(0.99, Math.max(0.01, RU + Math.sin(t * sp) * 0.035 * UK)), p = riverCurve.getPointAt(u), tg = riverCurve.getTangentAt(u);
       g.position.set(p.x, 0.05, p.z);
       const dir = Math.cos(t * sp) >= 0 ? 1 : -1, back = lvl >= 5 && Math.sin(t * 0.3) > 0.4;
       g.rotation.y = Math.atan2(tg.x * dir, tg.z * dir) + (back ? Math.PI : 0) + (lvl >= 6 && Math.sin(t * 0.5) > 0.85 ? t * 9 : 0);
@@ -2708,7 +2735,7 @@ function buildWorld() {
     paddle.visible = canoeing;
     if (canoeing) {
       const lvl = river.canoe, sp = 0.1 + lvl * 0.03, swing = 0.02 + lvl * 0.015;
-      const u = Math.min(0.99, Math.max(0.01, RU + Math.sin(t * sp) * swing)), p = riverCurve.getPointAt(u), tg = riverCurve.getTangentAt(u);
+      const u = Math.min(0.99, Math.max(0.01, RU + Math.sin(t * sp) * swing * UK)), p = riverCurve.getPointAt(u), tg = riverCurve.getTangentAt(u);
       const dir = Math.cos(t * sp) >= 0 ? 1 : -1, circle = lvl <= 1 ? t * 0.8 : 0;  // beginners go round in circles
       canoe.position.set(p.x, 0.02 + Math.sin(t * 1.6) * 0.02, p.z);
       canoe.rotation.y = Math.atan2(tg.x * dir, tg.z * dir) + circle;
@@ -2718,7 +2745,7 @@ function buildWorld() {
     // swimming: low in the water with just his head and back showing, drifting up and down the calm bend
     if (!walking && /go for a swim/.test(d) && !river.frozen) {
       const lvl = river.swim, sp = 0.12 + lvl * 0.03;
-      const u = Math.min(0.99, Math.max(0.01, RU + Math.sin(t * sp) * 0.03)), p = riverCurve.getPointAt(u), tg = riverCurve.getTangentAt(u);
+      const u = Math.min(0.99, Math.max(0.01, RU + Math.sin(t * sp) * 0.03 * UK)), p = riverCurve.getPointAt(u), tg = riverCurve.getTangentAt(u);
       const across = rN.clone().multiplyScalar(Math.sin(t * sp * 1.7) * 0.5);
       g.position.set(p.x + across.x, -0.32 + Math.sin(t * 2.4) * (0.05 - lvl * 0.006), p.z + across.z);
       g.rotation.y = Math.atan2(tg.x * Math.sign(Math.cos(t * sp) || 1), tg.z * Math.sign(Math.cos(t * sp) || 1));

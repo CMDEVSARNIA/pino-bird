@@ -8,7 +8,7 @@ import { spotTreasure, TREASURE_BY_ID, wearing, wearingLine, type Dream, type Fo
 import { birdsAtFeeder, cocoaWeather, doMore, harmonicaSkill, moreActivities, moreLines, PUZZLE_PIECES, type More } from "./more.mts";
 import { SONG_BY_ID, nextSong, randomSong, silence, songsOwned, type Music } from "./music.mts";
 import { recall, recallKnowledge } from "./memory.mts";
-import { doRiver, newRiver, riverActivities, riverLine, riverView, type River } from "./river.mts";
+import { doRiver, newRiver, riverActivities, riverFrozen, riverLine, riverView, type River } from "./river.mts";
 import { campActivities, campLine, campView, doCamp, leaveCamp, newCamp, type Camp } from "./camp.mts";
 import { doFish, FISH_GIFT, fishActivities, fishLines, fishView, newFish, type Fish } from "./fish.mts";
 import { habitLines, noteHabit, type Habit, type HabitLog } from "./life.mts";
@@ -94,12 +94,12 @@ export const PLACES: Record<string, Place> = {
   },
   river: {
     label: "river",
-    desc: "the river past your garden on the west side of town - a stretch of the real St. Clair River, with a little wooden dock, reeds and smooth stones. It freezes over after days of hard cold",
+    desc: "the river past your garden on the west side of town - a stretch of the real St. Clair River, with a little wooden dock, reeds and smooth stones. It winds south past the forest into a little pond by your campsite. It freezes over after days of hard cold",
     activities: {}, // depends on the season and the ice (see river.mts)
   },
   forest: {
     label: "forest campsite",
-    desc: "a pine and birch forest a longer walk south, past the park and the edge of town, with a quiet clearing: your little canvas tent, a stone fire ring with log seats, a woodpile and a water bucket. Birds and squirrels everywhere, and animal tracks on the trail",
+    desc: "a pine and birch forest a longer walk south, past the park and the edge of town, with a quiet clearing: your little canvas tent, a stone fire ring with log seats, a woodpile and a water bucket. The river winds down past the trees and ends in a little forest pond just past the clearing. Birds and squirrels everywhere, and animal tracks on the trail",
     activities: {}, // depends on the fire, the woodpile, the season and the time of day (see camp.mts)
   },
   museum: {
@@ -287,7 +287,7 @@ export function activitiesAt(s: State, place: string): Record<string, Effects> {
   if (place === "museum") for (const e of EXHIBITS) acts[exhibitAction(e)] = { joy: 7, energy: -1 };
   if (place === "garden") Object.assign(acts, gardenActivities(s.garden ?? newGarden(Date.now()), Date.now()));
   if (place === "river") Object.assign(acts, riverActivities(s.river, s.weather, season(Date.now()).name, s.gifts?.received ?? [], isNight(Date.now()) || s.weather?.day === false));
-  if (place === "forest") Object.assign(acts, campActivities(s.camp, s.weather, season(Date.now()).name, isNight(Date.now()), isNight(Date.now()) || s.weather?.day === false, Date.now()));
+  if (place === "forest") Object.assign(acts, campActivities(s.camp, s.weather, season(Date.now()).name, isNight(Date.now()), isNight(Date.now()) || s.weather?.day === false, Date.now(), riverFrozen(s.river)));
   const w = s.weather, sea = season(Date.now()).name;
   if (place === "park") {
     // the seasons and the real weather change what there is to do
