@@ -3001,6 +3001,12 @@ function friendlyDoing(doing, placeLabel, emoji) {
   return out;
 }
 
+// asleep: the chat box says so before you type
+setInterval(() => {
+  const z = latest && /^(sleep|take a nap)/.test(latest.doing || "");
+  $("talkText").placeholder = z ? "💤 Pino's asleep. Leave a message by his bed…" : "Say something to Pino…";
+}, 2000);
+
 // ---- the brain scan: each region lights up for what his brain really did in his last moment
 const BRAIN = [
   { id: "plan", emoji: "🧭", name: "Choosing", color: "#ffb347", shape: [80, 90, 52, 44], lx: 78, ly: 92 },
@@ -3544,11 +3550,20 @@ $("talkForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = $("talkText"), text = input.value.trim(); if (!text) return;
   input.value = ""; $("talkBtn").disabled = true;
-  speaking = Date.now() + 60000; showBubble("thinking");
+  const sleepy = latest && /^(sleep|take a nap)/.test(latest.doing || "");
+  if (!sleepy) { speaking = Date.now() + 60000; showBubble("thinking"); }
   const box = $("lastReply"); box.hidden = false;
-  box.replaceChildren(el("div", "you", `You: ${text}`), el("div", "pino", `${latest ? latest.name : "Pino"} is thinking…`));
+  box.replaceChildren(el("div", "you", `You: ${text}`), el("div", "pino", sleepy ? "Tiptoeing over to his bed…" : `${latest ? latest.name : "Pino"} is thinking…`));
   const j = await post("/api/talk", { text });
   $("talkBtn").disabled = false;
+  if (j.ok && j.asleep) {
+    // he's asleep: no reply, no chirp. The message waits by his bed
+    pending.push({ at: j.at || Date.now(), you: text, pino: j.reply, name: me.name || "You", mine: true });
+    seenChat = Math.max(seenChat, j.at || 0);
+    speaking = 0; latest && render(latest);
+    box.replaceChildren(el("div", "you", `You: ${text}`), el("div", "pino", j.reply));
+    renderChat(); return;
+  }
   if (j.ok) {
     pending.push({ at: j.at || Date.now(), you: text, pino: j.reply, name: me.name || "You", react: j.react, mine: true });
     if (typeof j.seeds === "number") setSeeds(j.seeds, j.got);

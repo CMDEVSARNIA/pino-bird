@@ -135,7 +135,7 @@ export default async (req: Request, context: Context) => {
   if (pathname === "/api/pet" || pathname === "/api/treat") {
     if ((await countEvents()) >= 60) return json({ ok: false, reaction: "Pino needs a little breather. Try again in a few minutes." }, 429);
     const s = await loadState();
-    const sleeping = s.doing.startsWith("sleep");
+    const sleeping = /^(sleep|take a nap)/.test(s.doing);
     let reaction: string;
     if (pathname === "/api/pet") {
       reaction = sleeping ? "Pino shuffles in his sleep and makes a tiny happy peep."
@@ -212,6 +212,19 @@ export default async (req: Request, context: Context) => {
     const known: Person | null = person ? { ...person, name: who?.name || person.name } : who?.name
       ? { id: who.id, name: who.name, firstMet: now, lastSeen: now, visits: 0, chats: 0, facts: [], gave: [], pets: 0 } : null;
     const mine = chats.filter((c) => who && c.who === who.id);
+    // asleep: he can't answer. The message waits by his bed with his notes, and he reads it and writes back when he wakes
+    if (/^(sleep|take a nap)/.test(s.doing)) {
+      const nap = s.doing.startsWith("take a nap");
+      const name = who?.name || person?.name || "";
+      if ((await countNotes()) >= 20) return json({ ok: false, error: "Pino is fast asleep and his bedside pile of messages is full. Try again when he wakes up." }, 429);
+      const reply = `💤 *${nap ? "snoozes" : "is fast asleep"}* ...your message is tucked by his bed. He'll read it and write back when he wakes up.`;
+      await Promise.all([
+        addNote(name ? `(from ${name}) ${text}` : text),
+        addChat({ at: now, you: text, pino: reply, who: who?.id, name, react: "" }),
+        meet(who ? { id: who.id, name } : null, () => {}),
+      ]);
+      return json({ ok: true, asleep: true, reply, mood: "asleep", react: "", at: now, name: name || undefined, got: 0, seeds: seedsOf(person) });
+    }
 
     let reply = "", mood = "curious", remember = "", theirName = "", react = "", promise = "";
     if (!hasBrain()) {
