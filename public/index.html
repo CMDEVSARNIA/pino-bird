@@ -1904,6 +1904,7 @@ function buildWorld() {
   const state = { path: [], look: null, doing: "", place: "house", hop: 0, happy: 0, sleeping: false, follow: false, nightF: 0, night: false,
     base: SPOTS.house.clone(), nextWander: 4, wandering: false, indoor: null, vis: 1, room: null };
   const exhibitByName = {};
+  const innerDoor = (name) => ROOMS[name].origin.clone().add(V(0, 0, ROOMS[name].d - 0.7));
   function spotIn(name, doing) {
     if (name === "museum") {
       const id = exhibitByName[doing.replace(/^see the exhibit: /, "")];
@@ -1918,19 +1919,36 @@ function buildWorld() {
   let clockOffset = 0;
   const wallSec = () => (Date.now() + clockOffset) / 1000;
   const seeded = (n) => { let a = n >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; };
+  // got the news late: he scurries to catch up instead of jumping. Only a really big gap (you were away) is skipped
+  const SCURRY_MAX = 40;
   function fastForward(seconds) {
-    let left = Math.max(0, Math.min(120, seconds)) * 1.9; const g = pino.group;
+    const total = Math.max(0, Math.min(120, seconds)) * 1.9;
+    state.behind = Math.min(total, SCURRY_MAX);
+    let left = total - state.behind; const g = pino.group;
     while (left > 0 && state.path.length) {
       const tg = state.path[0], dx = tg.x - g.position.x, dz = tg.z - g.position.z, d = Math.hypot(dx, dz);
       if (d <= left) { g.position.x = tg.x; g.position.z = tg.z; left -= d; state.path.shift(); }
       else { g.position.x += (dx / d) * left; g.position.z += (dz / d) * left; left = 0; }
     }
   }
-  function setActivity(place, doing, instant, since) {
+  function setActivity(place, doing, instant, since, noCatchUp) {
     if (since) { if (since / 1000 !== state.since) state.wSlot = -1; state.since = since / 1000; }
     // everything he does at the house, the library or the museum happens inside
     const roomName = ROOMS[place] ? place : null;
-    if (state.room && state.room !== roomName) { pino.group.position.copy(ROOMS[state.room].door); state.place = state.room; state.room = null; }
+    if (state.room && state.room !== roomName) {
+      if (!instant && !state.exiting) {
+        // walk to the inside of the front door first; he steps out into town when he gets there
+        const hub = V(0.6, 0, 0.2).add(LROOM), door = innerDoor(state.room);
+        state.exiting = { place, doing, since };
+        state.path = state.room === "library" && pino.group.position.distanceTo(hub) > 1 ? [hub, door] : [door];
+        state.wandering = false; state.glance = null;
+        state.doing = doing; state.sleeping = false; state.behind = 0;
+        return;
+      }
+      if (state.exiting && !instant) { state.exiting = { place, doing, since }; return; } // changed his mind on the way out
+      pino.group.position.copy(ROOMS[state.room].door); state.place = state.room; state.room = null; state.exiting = null;
+    }
+    if (state.exiting && roomName === state.room) state.exiting = null; // turned back: staying in
     if (roomName && state.room === roomName) {
       // already inside: wander over to where the next thing happens
       if (state.doing !== doing) {
@@ -1949,12 +1967,13 @@ function buildWorld() {
       pino.group.position.copy(target); state.path = [];
     } else if (!same) {
       state.path = place !== state.place ? [JUNCTION.clone(), SPOTS[place].clone(), target.clone()] : [target.clone()];
-      if (state.since) fastForward(wallSec() - state.since); // if you got the news late, catch him up to where he really is
+      if (state.since && !noCatchUp) fastForward(wallSec() - state.since); // if you got the news late, catch him up to where he really is
       if (place !== state.place && pino.group.position.distanceTo(JUNCTION) > 8) state.path.unshift(SPOTS[state.place].clone());
     }
     state.look = look; state.place = place; state.doing = doing; state.base = target.clone(); state.wandering = false;
     state.indoor = act?.[3] || null;
     if (instant && state.indoor) state.vis = 0;
+    state.arrivedInstant = !!instant;
     state.sleeping = /^sleep|nap/.test(doing);
   }
 
@@ -2042,7 +2061,7 @@ function buildWorld() {
     // between decisions, potter about near where he is so he always feels alive
     const slotLen = state.room === "library" ? 8 : state.room === "museum" ? 9 : 6;
     const slot = state.since ? Math.floor((wallSec() - state.since) / slotLen) : -1;
-    const newSlot = slot >= 1 && slot !== state.wSlot && !(state.path.length && !state.wandering);
+    const newSlot = slot >= 1 && slot !== state.wSlot && !(state.path.length && !state.wandering) && !state.exiting;
     const rnd = seeded(Math.floor(state.since || 0) * 131 + slot * 7919 + 17);
     if (newSlot) state.wSlot = slot;
     if (newSlot && state.room === "library" && !SEATED.test(state.doing)) {
@@ -2086,10 +2105,23 @@ function buildWorld() {
       }
     }
 
+    // reached the inside of the front door on his way out: step out into town and carry on
+    if (state.exiting && !state.path.length) {
+      const ex = state.exiting; state.exiting = null;
+      g.position.copy(ROOMS[state.room].door); state.place = state.room; state.room = null;
+      setActivity(ex.place, ex.doing, false, ex.since, true); // no catching up: he was busy walking out
+    }
     // stepping through the museum door: he reappears inside the museum hall
     if (state.indoor && ROOMS[state.indoor] && !state.path.length && !state.room) {
-      const spot = spotIn(state.indoor, state.doing);
-      g.position.copy(spot.pos); state.room = state.indoor; state.look = spot.look; state.base = spot.pos.clone(); state.vis = 1;
+      const spot = spotIn(state.indoor, state.doing), door = innerDoor(state.indoor);
+      if (state.vis < 0.05 && state.arrivedInstant) g.position.copy(spot.pos); // page just opened: he's already where he is
+      else {
+        g.position.copy(door);
+        const hub = V(0.6, 0, 0.2).add(LROOM);
+        state.path = state.indoor === "library" && spot.pos.distanceTo(hub) > 1 ? [hub, spot.pos.clone()] : [spot.pos.clone()];
+      }
+      state.arrivedInstant = false;
+      state.room = state.indoor; state.look = spot.look; state.base = spot.pos.clone(); state.vis = 1;
       if (state.follow && view.mode !== state.room) enterRoom(state.room);
     }
     // with Follow on, the camera goes wherever he goes: into a building, or back out to town
@@ -2105,7 +2137,8 @@ function buildWorld() {
       const d = tmp.length();
       if (d < 0.06) { g.position.x = target.x; g.position.z = target.z; state.path.shift(); }
       else {
-        walking = true; const step = Math.min(d, 1.9 * dt);
+        walking = true; const extra = state.behind > 0 ? 3.8 : 0, step = Math.min(d, (1.9 + extra) * dt);
+        if (extra) state.behind = Math.max(0, state.behind - extra * dt);
         g.position.addScaledVector(tmp.normalize(), step);
         lookAngle = Math.atan2(tmp.x, tmp.z);
       }
@@ -2114,6 +2147,7 @@ function buildWorld() {
     } else if (state.look && !state.wandering) {
       tmp.copy(state.look).sub(g.position); lookAngle = Math.atan2(tmp.x, tmp.z);
     }
+    if (!state.path.length) state.behind = 0;
     // height: hop onto the bench / bed only once arrived
     const targetY = state.path.length || /swing/.test(state.doing) ? 0 : state.room ? (state.wandering ? 0 : state.base.y) : (ACT.find(([re]) => re.test(state.doing))?.[1].y ?? 0);
     g.position.y += (targetY - g.position.y) * Math.min(1, dt * 8);
