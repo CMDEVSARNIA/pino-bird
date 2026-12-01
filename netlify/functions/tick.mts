@@ -2,7 +2,7 @@ import type { Config, Context } from "@netlify/functions";
 import {
   applyChoice, applyReflection, buildOptions, decisionPrompt, identityPrompt, instinct,
   parseJSON, readChoice, reflectionPrompt, REFLECT_EVERY, applyVisits, paceMinutes, viewSnapshot, type State,
-  drawingPrompt, sanitizeSvg, artSkill, mustSleep, clockStr, drawingInProgress, tidySvg, learnFrom, recalledIn, stillAsleep, sleepOn, bedtimeOptions, salvageDrawing,
+  drawingPrompt, sanitizeSvg, artSkill, mustSleep, clockStr, drawingInProgress, tidySvg, learnFrom, recalledIn, stillAsleep, sleepOn, bedtimeOptions, salvageDrawing, PLACES,
 } from "../lib/pino.mts";
 import { ask, hasBrain, lookUp, NoBrain, type Img } from "../lib/brain.mts";
 import { drawingImage, EYES_FRESH_MS, eyesPrompt } from "../lib/sight.mts";
@@ -12,6 +12,8 @@ import { dreamPrompt, dreamSystem } from "../lib/extras.mts";
 import { LEVELS, levelOf } from "../lib/skills.mts";
 import { newRiver, updateIce } from "../lib/river.mts";
 import { bondLabel, missesThem } from "../lib/life.mts";
+import { deletePhoto, savePhoto } from "../lib/store.mts";
+import { fromB64 } from "../lib/b64.mts";
 import { acquireLock, deleteKeys, loadDue, loadEyes, rebuildBonds, saveView, deleteNote, getBoost, listEvents, listNotes, loadState, peopleIndex, releaseLock, saveState, updatePerson } from "../lib/store.mts";
 
 // Pino's heartbeat. Netlify wakes this every minute (its shortest schedule).
@@ -255,6 +257,10 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
 
     const notes = await listNotes();
     const pals = await palsFor(now);
+    // his eyes: a fresh picture of where he is, drawn by a friend's phone (if anyone's watching). Also what his camera can photograph
+    const eyes = await loadEyes();
+    const eyesFresh = !!eyes && now - eyes.meta.at < EYES_FRESH_MS && eyes.meta.place === s.place;
+    s.canPhoto = eyesFresh;
     const opts = bedtimeOptions(s, buildOptions(s, notes, pals), now); // 10pm-6am: home to bed
     let idx = -1, thought = "", note = "", brain = "instinct";
 
@@ -270,9 +276,7 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
     }
     try {
       const friends = await friendsSummary(now);
-      // his eyes: a fresh picture of where he is, drawn by a friend's phone (if anyone's watching)
-      const eyes = Netlify.env.get("ANTHROPIC_API_KEY") ? await loadEyes() : null;
-      const sees = !!eyes && now - eyes.meta.at < EYES_FRESH_MS && eyes.meta.place === s.place;
+      const sees = eyesFresh && !!Netlify.env.get("ANTHROPIC_API_KEY");
       const imgs: Img[] = sees ? [{ media_type: "image/jpeg", data: eyes!.data }] : [];
       const sys = identityPrompt(s), prompt = decisionPrompt(s, opts, notes, now, friends) + (sees ? eyesPrompt : "");
       const t0 = Date.now();
@@ -300,6 +304,9 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
     if (s.scan?.at === now) s.scan.detail = action.slice(0, 120);
     // a fresh drawing idea: draw it right away if there's time, otherwise next moment
     if (s.pendingDrawing !== null && hasBrain() && start + HARD_STOP - Date.now() > 14_000) await finishDrawing(s, timeLeft());
+    // click! the photo is what he's looking at right now (the friend's-phone view), and he gives it a title
+    if (s.photoPending === now && eyesFresh) await keepPhoto(s, eyes!.data, now, timeLeft);
+    s.photoPending = undefined;
     await deliverLetters(s);
     await persist();
     if (answered) await deleteNote(answered.key);
@@ -309,6 +316,25 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
     console.error(s.last_error);
     await persist();
   }
+}
+
+async function keepPhoto(s: State, b64: string, now: number, timeLeft: () => number) {
+  const key = `p-${now}`, place = PLACES[s.place]?.label ?? s.place;
+  try {
+    await savePhoto(key, fromB64(b64));
+    let title = `At the ${place}`, caption = "";
+    if (hasBrain() && timeLeft() > 9_000) {
+      try {
+        const { text } = await ask(identityPrompt(s), `You just took this photo with your digital camera at the ${place}. Look at it. Reply with JSON only: {"title": "a short title for your album, max 6 words", "caption": "one sentence, in your own voice, about what's in the photo"}`, Math.min(timeLeft() - 2_000, 12_000), 200, [{ media_type: "image/jpeg", data: b64 }]);
+        const j = parseJSON(text) as { title?: string; caption?: string };
+        if (j?.title) title = String(j.title).slice(0, 60);
+        if (j?.caption) caption = String(j.caption).slice(0, 220);
+      } catch { /* untitled is fine */ }
+    }
+    s.photos = [...(s.photos ?? []), { key, at: now, place, title, caption }];
+    while (s.photos.length > 40) await deletePhoto(s.photos.shift()!.key);   // the album keeps his last 40
+    console.log(`Pino took a photo: ${title}`);
+  } catch (e) { console.log(`Pino's photo didn't save: ${(e as Error).message}`); }
 }
 
 // Friends he could write to: people with names who've visited in the last week

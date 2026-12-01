@@ -9,6 +9,7 @@ import { birdsAtFeeder, cocoaWeather, doMore, harmonicaSkill, moreActivities, mo
 import { SONG_BY_ID, nextSong, randomSong, silence, songsOwned, type Music } from "./music.mts";
 import { recall, recallKnowledge } from "./memory.mts";
 import { doRiver, newRiver, riverActivities, riverFrozen, riverLine, riverView, type River } from "./river.mts";
+import { addPresent, canBuyPresents, doXmas, xmasActivities, xmasFor, xmasLine, xmasView, type Xmas } from "./christmas.mts";
 import { campActivities, campLine, campView, doCamp, leaveCamp, newCamp, type Camp } from "./camp.mts";
 import { doFish, FISH_GIFT, fishActivities, fishLines, fishView, newFish, type Fish } from "./fish.mts";
 import { habitLines, noteHabit, type Habit, type HabitLog } from "./life.mts";
@@ -184,6 +185,10 @@ export type State = {
   justHabit?: { formed?: string; kept?: string } | null;
   promises?: { what: string; to: string; at: number }[]; // things he told friends he'd do
   keptPromise?: string | null;
+  xmas?: Xmas;                                   // Christmas: his tree, the ornaments, presents under the tree
+  photos?: Photo[];                              // his photo album (digital camera)
+  canPhoto?: boolean;                            // a friend's phone is showing him where he is right now (so a photo can be taken)
+  photoPending?: number;                         // he just pressed the shutter
   scan?: BrainScan;                              // what his brain actually did in the last moment (for the brain scan)
   justMirror?: string | null;                    // what he saw in the mirror (he reacts next moment)
   justSawDrawing?: { title: string; saw: string } | null; // he just looked at a drawing he finished
@@ -345,6 +350,12 @@ export function activitiesAt(s: State, place: string): Record<string, Effects> {
   }
   Object.assign(acts, moreActivities(s.more ?? {}, place, s.gifts?.received ?? [], w, isNight(Date.now()) || s.weather?.day === false, Date.now()));
   Object.assign(acts, fishActivities(s.fish, place, Date.now()));
+  if (place === "house") Object.assign(acts, xmasActivities(s.xmas ? xmasFor(s.xmas, Date.now()) : undefined, Date.now()));
+  // his digital camera: a photo needs a friend's phone showing him the town right now
+  if ((s.gifts?.received ?? []).includes("thing-camera")) {
+    if (s.canPhoto) acts["take a photo with my camera"] = { joy: 8 };
+    if ((s.photos?.length ?? 0) > 0) acts["look through the photos on my camera"] = { joy: 5, energy: 2 };
+  }
   return acts;
 }
 
@@ -462,6 +473,8 @@ export function keepsPromise(action: string, what: string) {
   return want.length > 0 && hits.length >= Math.min(2, want.length);
 }
 
+export type Photo = { key: string; at: number; place: string; title: string; caption: string };
+
 // ---- the brain scan: an honest record of what his brain did each moment
 export type BrainScan = {
   at: number; kind: "decide" | "instinct" | "reflect" | "dream" | "research" | "look" | "draw" | "drawing" | "asleep";
@@ -515,6 +528,8 @@ export function townDescription(s: State) {
     `- Your garden, just to the left of your house: ${gardenLine(s.garden, Date.now())}.`,
     ...moreLines(s.more ?? {}, s.gifts?.received ?? [], s.weather, isNight(Date.now()) || s.weather?.day === false, Date.now()).map((l) => `- ${l}`),
     ...(s.fish ? [`- ${fishLines(s.fish, Date.now())}`] : []),
+    ...(xmasLine(s.xmas, Date.now()) ? [`- ${xmasLine(s.xmas, Date.now())}`] : []),
+    ...((s.gifts?.received ?? []).includes("thing-camera") ? [`- Your digital camera: you can take a real photo of what's in front of you, but only while a friend is watching (their phone is what shows you the town)${s.canPhoto ? " - someone is watching right now" : ""}. ${s.photos?.length ? `Your album has ${s.photos.length} photo${s.photos.length === 1 ? "" : "s"}; the latest: ${s.photos.slice(-3).map((p) => `"${p.title}"`).join(", ")}.` : "You haven't taken any photos yet."}`] : []),
     `- ${riverLine(s.river, s.weather, s.gifts?.received ?? [])}`,
     `- ${campLine(s.camp, s.weather, Date.now())}`,
     ...((s.pocket ?? []).length ? [`- In your pocket, waiting to go on your treasure shelf at home: ${(s.pocket ?? []).map((f) => TREASURE_BY_ID[f.id]?.name).join(", ")}. (You can only shelve them once you're home.)`] : []),
@@ -862,6 +877,16 @@ export function applyChoice(
     }
     const pet = doFish(s.fish, action, note, t, now);
     if (pet) { action = `${action} - ${pet.note}`; if (pet.learned) s.justLearned = pet.learned; }
+    if (here === "house") {
+      s.xmas = xmasFor(s.xmas, now);
+      const xr = doXmas(s.xmas, action, now);
+      if (xr) action = `${action} - ${xr.note}`;
+    }
+    if (action === "take a photo with my camera") { s.photoPending = now; action = `${action} - lined up the shot and... click!`; }
+    if (action === "look through the photos on my camera") {
+      const ps = (s.photos ?? []).slice(-4);
+      action = `${action} - ${ps.map((p) => `"${p.title}" (${p.place})`).join(", ")}`;
+    }
     s.more ??= {};
     const fun = doMore(s.more, action, s.weather, now);
     if (fun.note) action = `${action} - ${fun.note}`;
@@ -1061,6 +1086,16 @@ export function applyVisits(s: State, visits: Visit[], now: number) {
     } else if (g.kind === "birdcake") {
       s.more ??= {};
       s.more.birdCakeUntil = Math.max(now, s.more.birdCakeUntil ?? 0) + 3 * 3_600_000;
+    } else if (g.kind === "xmas") {
+      // a wrapped present under his tree: what's inside stays a secret (even from him) until Christmas morning
+      s.xmas = xmasFor(s.xmas, now);
+      addPresent(s.xmas, g.id, whoName(v), v.who?.id, now);
+      const p = s.xmas.presents.at(-1)!;
+      s.gifts.log.push({ t, id: "xmas-wrapped", name: "a wrapped Christmas present", emoji: "🎁", from: whoName(v) });
+      s.gifts.log = s.gifts.log.slice(-200);
+      s.giftJustNow = "a wrapped Christmas present";
+      remember(`found a Christmas present from ${whoName(v)} under my tree, wrapped in ${p.wrap}`, "A present! With my name on the tag! I'm not allowed to open it until Christmas morning... I wonder what it is.", { joy: 14 });
+      continue;
     } else if (g.kind === "seedpack") {
       const crop = g.id.replace(/^seeds-/, "");
       s.garden ??= newGarden(now);
@@ -1075,6 +1110,7 @@ export function applyVisits(s: State, visits: Visit[], now: number) {
     if (g.kind === "song" && g.song) s.music = { on: true, song: g.song, since: now };
     if (g.id === TEDDY_ID) s.teddy = { holding: true, place: s.place }; // straight into his wings
     if (g.id === FISH_GIFT && !s.fish) s.fish = newFish(whoName(v), now);   // a new pet!
+    if (g.id === "thing-bigtank" && s.fish) s.fish.big = true;
     const what = g.kind === "book" || g.kind === "holiday" ? `${g.name} for my library shelf`
       : g.kind === "artbook" ? `${g.name} - a drawing manual to learn from`
       : g.kind === "song" ? `${g.name} - it's playing on my gramophone right now!`
@@ -1087,6 +1123,8 @@ export function applyVisits(s: State, visits: Visit[], now: number) {
       : g.kind === "fishfood" ? `a pinch of food for ${s.fish?.name ?? "my fish"} - they fed him for me`
       : g.id === "thing-pipbowtie" ? `a tiny blue bow tie for Pip, my penguin teddy - now we match!`
       : g.id === "thing-canoe" ? `a little red canoe, tied up at my river dock`
+      : g.id === "thing-bigtank" ? `a big new aquarium for ${s.fish?.name ?? "my fish"} - live plants, a bubbling treasure chest, cherry shrimp and a snail!`
+      : g.id === "thing-camera" ? `a digital camera - I can take real photos of my world now (when a friend is watching, so I can see)`
       : g.id === FISH_GIFT ? `a ${s.fish?.color ?? ""} betta fish in a little tank for my house - my very own pet! I need to think of a name`
       : g.kind === "birdcake" ? `a bird seed cake for my feeder - special birds will visit for the next few hours`
       : g.kind === "thing" ? `${g.name} at the ${PLACES[g.place!]?.label}${g.activity ? ` - now I can "${g.activity}"` : ""}` : g.name;
@@ -1177,7 +1215,8 @@ export function viewSnapshot(s: State, now: number) {
   return {
     at: now,
     view: liteArt(publicView(s, 0, now, []), false),   // drawings by label only: the rare "send me the pictures" request reads his full state
-    gift: { received: s.gifts?.received ?? [], cocoaOk: cocoaWeather(s.weather, now), fishHungry: !!s.fish && now - s.fish.fed > 4 * 3_600_000, teddy: !!s.teddy },
+    gift: { received: s.gifts?.received ?? [], cocoaOk: cocoaWeather(s.weather, now), fishHungry: !!s.fish && now - s.fish.fed > 4 * 3_600_000, teddy: !!s.teddy,
+      fish: !!s.fish, bigTank: !!s.fish?.big, xmasBuy: canBuyPresents(now) },
   };
 }
 export type ViewSnapshot = ReturnType<typeof viewSnapshot>;
@@ -1222,6 +1261,7 @@ export function publicView(s: State, unread: number, now: number, chats: { at: n
     skills: skillsView(s.skills ?? skillsFromHistory(s.tried)), skillLog: (s.skillLog ?? []).slice(-10),
     mood: s.mood ? { ...s.mood, emoji: MOODS[s.mood.id]?.emoji, word: MOODS[s.mood.id]?.word } : null, moodLog: (s.moodLog ?? []).slice(-12),
     goals: s.goals ?? [], favs: s.favs ?? {}, habits: s.habits ?? [], scan: s.scan ?? null, fish: fishView(s.fish, now), river: riverView(s.river), camp: campView(s.camp, now),
+    xmas: xmasView(s.xmas, now), photos: (s.photos ?? []).slice(-30),
     exhibit: s.place === "museum" ? exhibitFromAction(s.doing)?.id ?? null : null,
   };
 }

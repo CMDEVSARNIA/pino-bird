@@ -480,13 +480,14 @@
   </div>
 
   <div class="card panel" id="p-art" hidden>
-    <div class="subs"><button class="sub" data-sub="art-drawings" aria-selected="true">Drawings</button><button class="sub" data-sub="art-books">Books</button><button class="sub" data-sub="art-journal">Journal</button><button class="sub" data-sub="art-museum">Museum</button><button class="sub" data-sub="art-web">Online</button></div>
+    <div class="subs"><button class="sub" data-sub="art-drawings" aria-selected="true">Drawings</button><button class="sub" data-sub="art-books">Books</button><button class="sub" data-sub="art-journal">Journal</button><button class="sub" data-sub="art-photos">Photos</button><button class="sub" data-sub="art-museum">Museum</button><button class="sub" data-sub="art-web">Online</button></div>
     <section data-sub="art-drawings"><div class="gallery" id="drawings"></div></section>
     <section data-sub="art-books" hidden>
       <div id="shelf"></div>
       <h3 style="margin-top:14px">What he thought while reading</h3>
       <ul class="list" id="reading"></ul>
     </section>
+    <section data-sub="art-photos" hidden><p class="muted" id="photoHint"></p><div class="gallery" id="photos"></div></section>
     <section data-sub="art-journal" hidden><ul class="list" id="journal"></ul></section>
     <section data-sub="art-museum" hidden>
       <p class="muted" id="museumCount"></p>
@@ -1037,6 +1038,81 @@ function buildWorld() {
       sp.scale.setScalar(0.26); sp.position.set(-0.8 + (i + 0.5) * (1.6 / Math.max(arr.length, 5)), 0.15, 0.02); treasureSprites.add(sp);
     });
   }
+  // ---- Christmas in his house (Dec 1 - Jan 6): a little potted tree on the back wall between his window and TV that he decorates
+  // himself, garland and twinkly lights along the walls, stockings hanging from his shelf, a wreath on the door,
+  // and wrapped presents under the tree (only the wrapping shows until he opens them on Christmas morning)
+  const xmasHouse = new THREE.Group(); xmasHouse.visible = false; hroom.add(xmasHouse);
+  const XT = V(1.32, 0, -2.42);   // where the tree stands (in view of the room camera, clear of every furniture layout)
+  const xTree = new THREE.Group(); xTree.position.copy(XT); xTree.scale.setScalar(0.78); hroom.add(xTree); xTree.visible = false;
+  const xTwinkles = [], XCOLS = [0xff4a4a, 0xffd23a, 0x4ab0ff, 0xff8ad8, 0x7dff8a];
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.3, 10), M(0xb5452f)), xTree).position.y = 0.15;     // the pot
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 6), M(0x7b5636)), xTree).position.y = 0.42;
+  const xNeedles = M(0x2f7d4a);
+  [[0.68, 0.85, 0.85], [0.54, 0.75, 1.38], [0.38, 0.62, 1.85]].forEach(([r, h, y]) => add(new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), xNeedles), xTree).position.y = y);
+  const xLights = new THREE.Group(); xTree.add(xLights);
+  for (let i = 0; i < 26; i++) {
+    const y = 0.6 + (i / 26) * 1.5, r = 0.66 - (y - 0.5) * 0.36, a = i * 1.1;
+    const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), new THREE.MeshBasicMaterial({ color: XCOLS[i % 5] })), xLights, { cast: false });
+    b.position.set(Math.cos(a) * r, y, Math.sin(a) * r); xTwinkles.push({ m: b.material, c: new THREE.Color(XCOLS[i % 5]), ph: i * 0.9 });
+  }
+  const xOrnaments = [];
+  for (let i = 0; i < 20; i++) {
+    const y = 0.55 + ((i * 7) % 20) / 20 * 1.45, r = 0.7 - (y - 0.45) * 0.37, a = i * 2.39;
+    const o = add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), M([0xd33a3a, 0xe2b93a, 0x3a6fd3, 0xc9d1d9, 0x9b4ad3][i % 5], { metalness: 0.5, roughness: 0.3 })), xTree, { cast: false });
+    o.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.visible = false; xOrnaments.push(o);
+  }
+  const xStar = add(new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: 0xffe27a })), xTree, { cast: false });
+  xStar.position.y = 2.25; xStar.visible = false;
+  const xPresents = new THREE.Group(); hroom.add(xPresents);
+  const xPlate = new THREE.Group(); xPlate.position.set(1.95, 0, -1.9); xPlate.visible = false; hroom.add(xPlate);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.02, 14), M(0xffffff)), xPlate).position.y = 0.01;
+  for (let i = 0; i < 3; i++) add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.015, 10), M(0xb8834a)), xPlate).position.set(Math.cos(i * 2.1) * 0.05, 0.03, Math.sin(i * 2.1) * 0.05);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.028, 0.1, 10), M(0xf7f7f2)), xPlate).position.set(0.16, 0.05, 0);
+  // garland with lights along the back wall and the right wall, up near the ceiling
+  const garland = (from, to, n) => {
+    for (let i = 0; i <= n; i++) {
+      const p = from.clone().lerp(to, i / n); p.y -= Math.sin((i / n) * Math.PI * 3 % Math.PI) * 0.12;
+      add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 0), xNeedles), xmasHouse, { cast: false }).position.copy(p);
+      if (i % 2) { const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), new THREE.MeshBasicMaterial({ color: XCOLS[i % 5] })), xmasHouse, { cast: false }); b.position.copy(p).add(V(0, -0.06, 0)); xTwinkles.push({ m: b.material, c: new THREE.Color(XCOLS[i % 5]), ph: i * 1.7 }); }
+    }
+  };
+  garland(V(-HW + 0.12, HH - 0.5, -HD + 0.12), V(HW - 0.12, HH - 0.5, -HD + 0.12), 40);
+  garland(V(HW - 0.12, HH - 0.5, -HD + 0.12), V(HW - 0.12, HH - 0.5, HD - 0.12), 34);
+  // stockings hanging from his shelf: one for him, one for Pip
+  [[-0.45, 0xd33a3a], [0.55, 0x2f8a4a]].forEach(([z, c]) => {
+    const st = new THREE.Group(); st.position.set(HW - 0.07, 1.55, z); st.rotation.y = -Math.PI / 2; xmasHouse.add(st);
+    add(box(0.16, 0.3, 0.05, M(c)), st).position.y = 0;
+    add(box(0.2, 0.1, 0.06, M(c)), st).position.set(0.05, -0.15, 0);
+    add(box(0.19, 0.07, 0.06, M(0xffffff)), st).position.y = 0.16;
+  });
+  // a wreath on the inside of the front door
+  { const wr = add(new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.07, 6, 16), xNeedles), xmasHouse); wr.position.set(0, 1.45, HD - 0.2);
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), M(0xd9312a)), xmasHouse).position.set(0, 1.27, HD - 0.24); }
+  let xmasSig = "";
+  function setXmas(x) {
+    const season = !!x?.season;
+    xmasHouse.visible = season; xTree.visible = season;
+    xOrnaments.forEach((o, i) => (o.visible = i < (x?.ornaments || 0)));
+    xLights.visible = (x?.ornaments || 0) > 0; xStar.visible = !!x?.star;
+    xPlate.visible = !!x?.cookies;
+    const sig = JSON.stringify((x?.presents || []).map((p) => [p.opened, p.wrap, p.emoji]));
+    if (sig === xmasSig) return; xmasSig = sig; xPresents.clear();
+    const wrapped = (x?.presents || []).filter((p) => !p.opened), opened = (x?.presents || []).filter((p) => p.opened).slice(-6);
+    wrapped.slice(0, 14).forEach((p, i) => {
+      const a = 0.35 + i * 0.42, r = 0.42 + (i % 3) * 0.13, s = 0.16 + ((i * 5) % 3) * 0.05;   // fanned out in front of the tree
+      const g = new THREE.Group(); g.position.set(XT.x + Math.cos(a) * r * 1.1, 0, Math.min(XT.z + Math.sin(a) * r, -1.7)); g.rotation.y = i; xPresents.add(g);
+      add(box(s, s * 0.8, s, M(new THREE.Color(p.wrap).getHex())), g).position.y = s * 0.4;
+      const rib = M(p.wrap === "#d33a3a" ? 0xffffff : 0xd33a3a);
+      add(box(s + 0.005, s * 0.8 + 0.005, 0.025, rib), g, { cast: false }).position.y = s * 0.4;
+      add(box(0.025, s * 0.8 + 0.005, s + 0.005, rib), g, { cast: false }).position.y = s * 0.4;
+      add(new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 5, 10), rib), g, { cast: false }).position.y = s * 0.8 + 0.02;
+    });
+    opened.forEach((p, i) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(p.emoji || "🎁"), transparent: true }));
+      sp.scale.setScalar(0.28); sp.position.set(0.55 + (i % 3) * 0.3, 0.16, -2.55 + Math.floor(i / 3) * 0.3); xPresents.add(sp);
+    });
+  }
+  function xmasTick(t) { if (!xTree.visible && !xmasHouse.visible) return; xTwinkles.forEach((tw) => tw.m.color.copy(tw.c).multiplyScalar(0.5 + 0.5 * (Math.sin(t * 2.4 + tw.ph) > 0 ? 1 : 0.35))); xStar.rotation.y = t * 0.6; }
   const broom = new THREE.Group(); broom.position.set(-HW + 0.35, 0, 2.55); broom.rotation.z = -0.15; hroom.add(broom);
   // a tall mirror on the left wall: visitors see a real reflection; Pino gets told what he looks like
   const mirror = new THREE.Group(); mirror.position.set(-HW + 0.1, 0, 0.08); mirror.rotation.y = Math.PI / 2; hroom.add(mirror);
@@ -1109,9 +1185,33 @@ function buildWorld() {
   for (let i = 0; i < 26; i++) { const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.008 + (i % 3) * 0.003, 6, 5), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, roughness: 0.1 })), nest, { cast: false });
     b.position.set(Math.cos(i * 2.4) * 0.07 * Math.sqrt(i / 26), 0, Math.sin(i * 2.4) * 0.06 * Math.sqrt(i / 26)); }
   tank.userData.fish = true;
+  // the big aquarium (a gift): the whole tank grows, with live plants, a bubbling treasure chest, cherry shrimp and a snail
+  const BIG = V(1.55, 1.25, 1.35), bigBits = new THREE.Group(); bigBits.visible = false; tank.add(bigBits);
+  const unstretch = (o) => o.scale.set(1 / BIG.x, 1 / BIG.y, 1 / BIG.z);
+  const chest = new THREE.Group(); chest.position.set(0.2, TY + 0.06, -0.02); unstretch(chest); bigBits.add(chest);
+  add(box(0.1, 0.06, 0.07, M(0x7a4a22)), chest, { cast: false }).position.y = 0.03;
+  const chestLid = add(box(0.1, 0.02, 0.07, M(0x8a5a2a)), chest, { cast: false }); chestLid.position.set(0, 0.07, -0.02); chestLid.rotation.x = -0.5;
+  add(box(0.03, 0.03, 0.01, M(0xe2b93a, { metalness: 0.6 })), chest, { cast: false }).position.set(0, 0.04, 0.036);
+  const bigBubbles = [];
+  for (let i = 0; i < 8; i++) { const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 5), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })), bigBits, { cast: false }); bigBubbles.push(b); }
+  for (const [x, h, c] of [[-0.3, 0.3, 0x3f9a4a], [-0.26, 0.24, 0x5bb85a], [0.3, 0.28, 0x2f8a3a], [0.05, 0.2, 0x6fc66a], [-0.12, 0.26, 0x3f9a4a]]) {
+    const pl = add(new THREE.Mesh(new THREE.ConeGeometry(0.03, h, 5), M(c)), bigBits, { cast: false }); pl.position.set(x, TY + 0.05 + h / 2 * 1, -0.1 + Math.abs(x) * 0.1);
+  }
+  const shrimp = [0, 1, 2].map((i) => { const sh = add(new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.02, 3, 6), M(0xd8402f)), bigBits, { cast: false }); sh.rotation.z = Math.PI / 2; unstretch(sh); return sh; });
+  const snail = new THREE.Group(); unstretch(snail); bigBits.add(snail);
+  add(new THREE.Mesh(new THREE.TorusGeometry(0.018, 0.01, 6, 10), M(0x8a5a2a)), snail, { cast: false }).position.y = 0.02;
+  add(new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.03, 3, 6), M(0xcdb38a)), snail, { cast: false }).rotation.z = Math.PI / 2;
+  function bigTankTick(t) {
+    if (!bigBits.visible) return;
+    bigBubbles.forEach((b, i) => { const k = (t * 0.35 + i / 8) % 1; b.position.set(0.2 + Math.sin(t * 3 + i) * 0.01, TY + 0.12 + k * (TH - 0.16), -0.02); b.scale.setScalar(1 / BIG.x * (0.7 + k * 0.6)); });
+    shrimp.forEach((sh, i) => sh.position.set(-0.3 + ((t * 0.04 + i * 0.3) % 0.6), TY + 0.07, 0.08 - i * 0.05));
+    snail.position.set(-TW / 2 + 0.03, TY + 0.1 + (Math.sin(t * 0.05) * 0.5 + 0.5) * (TH - 0.2), 0.05);
+  }
   let fishNow = null;
   function setFish(f) {
     fishNow = f; tank.visible = !!f; if (!f) return;
+    const big = !!f.big; bigBits.visible = big;
+    if (big) { tank.scale.copy(BIG); unstretch(fish); unstretch(nest); } else { tank.scale.set(1, 1, 1); fish.scale.set(1, 1, 1); nest.scale.set(1, 1, 1); }
     fishMat.color.set(f.hex || "#2a5bd7"); fTail.material.color.set(f.hex || "#2a5bd7");
     nest.visible = !!f.nest;
     waterMat.color.set(f.cloudy ? 0x8fb59a : 0x5fb6e8); waterMat.opacity = f.cloudy ? 0.45 : 0.28;
@@ -1262,6 +1362,7 @@ function buildWorld() {
 
   // where he stands (or sits, or sleeps) for each thing he does indoors: [activity, position, faces toward]
   const HOUSE_SPOTS = [
+    [/Christmas tree|twinkly lights|presents under my tree|Christmas present|cookies and milk/, V(0.75, 0, -1.55), V(1.32, 0.4, -2.42)],
     [/^sleep|nap/, V(-2.55, 0.6, -1.8), V(-2.55, 0.6, 2)],
     [/window|snow fall/, V(0.4, 0, -2.2), V(0.4, 0, -6)],
     [/blanket|TV/, V(2.3, 0.45, 1.25), V(2.3, 0.45, -4)],
@@ -2308,7 +2409,7 @@ function buildWorld() {
     hemi.intensity = (1.15 - f * 0.85) * wl + wx.flash * 1.5; sun.intensity = (1.8 - f * 1.45) * (inMuseum ? 1 : wl * wl); sun.color.setRGB(1 - f * 0.45, 0.95 - f * 0.3, 0.86 + f * 0.1);
     const RL = ROOMS[view.mode]; roomLight.intensity = (RL ? RL.light : 5) * (1 + f * 2.5) * (view.mode === "museum" ? 1 : 0.92 + Math.sin(t * 9) * 0.04 + Math.sin(t * 23) * 0.03);
     // fires flicker; windows show the sky outside
-    swimFish(t); glassR.visible = view.mode === "house";
+    swimFish(t); bigTankTick(t); xmasTick(t); glassR.visible = view.mode === "house";
     { const on = /library computer|online/.test(state.doing || "") && state.room === "library", k = on ? Math.floor(t * 1.5) : -1;
       if (k !== lapOnAt) { lapOnAt = k; drawLap(on, k); } }
     flames.forEach((fl, i) => { fl.scale.y = 0.8 + Math.abs(Math.sin(t * (7 + i) + i)) * 0.5; fl.scale.x = 0.9 + Math.sin(t * 11 + i) * 0.1; });
@@ -2643,6 +2744,13 @@ function buildWorld() {
     for (let i = 0; i < 7; i++) add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), M(0x3a4a9a)), b).position.set(Math.cos(i * 1.7) * 0.38, 0.05 + (i % 3) * 0.1, Math.sin(i * 1.7) * 0.38);
   }
   // a toasting stick with a marshmallow on the end
+  // his digital camera, held up when he takes a photo (with a flash)
+  const camProp = new THREE.Group(); camProp.visible = false; camProp.position.set(0, 0.95, 0.5); pino.group.add(camProp);
+  add(box(0.2, 0.13, 0.08, M(0x2b2b2e)), camProp, { cast: false });
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.05, 12).rotateX(Math.PI / 2), M(0x555a60, { metalness: 0.6, roughness: 0.3 })), camProp, { cast: false }).position.z = 0.06;
+  add(box(0.04, 0.025, 0.01, M(0xffffff)), camProp, { cast: false }).position.set(0.06, 0.045, 0.045);
+  const camFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); camFlash.scale.setScalar(1.6); camFlash.position.set(0.06, 0.05, 0.12); camProp.add(camFlash);
+  let flashAt = 0;
   const toastStick = new THREE.Group(); toastStick.visible = false; pino.group.add(toastStick);
   { const st = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 1.0, 5), logM), toastStick, { cast: false }); st.position.set(0.2, 0.68, 0.64); st.rotation.x = 1.2; st.scale.y = 1.12;
     const mm = add(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.09, 8), M(0xfff6e8)), toastStick, { cast: false }); mm.position.set(0.2, 0.9, 1.15); mm.rotation.x = 1.2; toastStick.userData.mm = mm.material; }
@@ -2680,6 +2788,11 @@ function buildWorld() {
     } else if (performance.now() / 1000 < camp.smokeUntil && Math.random() < dt * 4) {
       spawn(smokeTex, FIRE.clone().add(V(0, 0.3, 0)), { vy: 0.7, life: 3, size: 0.8, spread: 0.4 });
     }
+    const snapping = !walking && /take a photo with my camera/.test(d);
+    if (snapping && !camProp.visible) flashAt = t + 1.2;
+    camProp.visible = snapping;
+    camFlash.material.opacity = snapping && t > flashAt && t < flashAt + 0.25 ? 1 - (t - flashAt) / 0.25 : 0;
+    if (snapping && t > flashAt + 6) flashAt = t + 4 + Math.random() * 5;   // another shot now and then
     const toasting = !walking && /toast a marshmallow/.test(d);
     toastStick.visible = toasting;
     if (toasting) toastStick.userData.mm.color.setHex(Math.sin(t * 0.25) > 0.6 ? 0xd9a35c : 0xfff1dc);   // turning golden
@@ -2789,7 +2902,7 @@ function buildWorld() {
 
   return {
     snapshot,
-    setRiver, setCamp,
+    setRiver, setCamp, setXmas,
     setActivity,
     setNight: (n) => (state.night = n),
     setFollow: (on) => (state.follow = on),
@@ -3026,12 +3139,12 @@ function render(s) {
     li.append(meta, el("strong", null, m.action), document.createTextNode(` — ${m.thought}`)); return li;
   }, "Nothing yet. His life is just beginning.");
   list("journal", s.journal, (j) => { const li = el("li"); li.append(el("span", "meta", j.t), document.createTextNode(j.text)); return li; }, "He hasn't written anything yet.");
-  renderGallery(s.drawings || []);
+  renderGallery(s.drawings || []); renderPhotos(s);
   renderBooks(s);
   if (world) { world.setOwned(s.owned || []); world.setGallery(s.galleryWall || []); world.setWalls(s.walls); world.setMore(s.more, s.owned || []); world.setLayouts(s.furniture); }
   renderWeather(s);
   renderMuseum(s);
-  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); world.setCamp(s.camp || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
+  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); world.setCamp(s.camp || null); world.setXmas(s.xmas || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
   checkLetters(s);
   renderBoost(s);
   renderDreams(s);
@@ -3151,6 +3264,21 @@ function renderGallery(drawings) {
   }
 }
 $("viewer").addEventListener("click", () => ($("viewer").hidden = true));
+// his photo album: real photos from his digital camera
+let photoSig = "";
+function renderPhotos(s) {
+  const ps = s.photos || [], has = (s.giftsReceived || s.gifts?.received || []).includes?.("thing-camera");
+  const sig = ps.map((p) => p.key).join(",") + has; if (sig === photoSig) return; photoSig = sig;
+  $("photoHint").textContent = ps.length ? "Real photos Pino took with his digital camera. He can only take one while someone close to him is watching: your phone is what lets him see." : "No photos yet. Someone can give him a digital camera in the Give tab 📷 - then he'll take real photos of his world while you're watching.";
+  const g = $("photos"); g.replaceChildren();
+  for (const p of ps.slice().reverse()) {
+    const card = el("button", "art"); card.type = "button";
+    const img = new Image(); img.alt = p.title; img.src = `/api/photo?key=${p.key}`; img.loading = "lazy"; card.append(img);
+    card.append(el("b", null, p.title), el("span", null, `${p.place} · ${new Date(p.at).toLocaleDateString([], { month: "short", day: "numeric" })}`));
+    card.addEventListener("click", () => { $("viewerImg").src = img.src; $("viewerImg").alt = p.title; $("viewerCap").textContent = `${p.title} · ${p.place}${p.caption ? ` — “${p.caption}”` : ""}`; $("viewer").hidden = false; });
+    g.append(card);
+  }
+}
 
 // ---- when someone else talks to Pino, everyone watching sees him answer
 let seenChat = 0, chatPrimed = false;
@@ -3650,6 +3778,7 @@ setInterval(async () => {
 // ---- give tab
 // gift categories: [kinds, emoji, title, hint]
 const KINDS = [
+  [["xmas"], "🎁", "Christmas presents", "Wrapped and put under his tree. Nobody knows what's inside until he opens them on Christmas morning! (Up to 3 each, until Dec 24.)"],
   [["postcard", "cocoa", "birdcake", "fishfood"], "💌", "Give again and again", "Postcards, hot cocoa, seed cakes and fish food never run out."],
   [["toy"], "🧸", "Toys", "Free!"],
   [["thing"], "🏡", "Things for his town", "One of a kind: each comes with new things for him to do."],

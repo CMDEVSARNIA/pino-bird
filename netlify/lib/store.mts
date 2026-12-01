@@ -197,6 +197,12 @@ export async function rebuildBonds() {
 }
 
 // ---- Pino's eyes: the latest view of his world, drawn by a friend's phone
+// Pino's photo album (his digital camera): small JPEGs, kept separately from everything else
+const photoStore = () => getStore({ name: "photos", consistency: "strong", region: "us-east-2" });
+export async function savePhoto(key: string, jpeg: Uint8Array) { await photoStore().set(key, jpeg.buffer.slice(jpeg.byteOffset, jpeg.byteOffset + jpeg.byteLength) as ArrayBuffer); }
+export async function loadPhoto(key: string) { return (await photoStore().get(key, { type: "arrayBuffer" })) as ArrayBuffer | null; }
+export async function deletePhoto(key: string) { try { await photoStore().delete(key); } catch { /* already gone */ } }
+
 export type EyesMeta = { at: number; by: string; place: string; room: string; doing: string };
 export async function saveEyes(jpeg: Uint8Array, meta: EyesMeta) {
   await store().set("eyes", jpeg.buffer.slice(jpeg.byteOffset, jpeg.byteOffset + jpeg.byteLength) as ArrayBuffer, { metadata: meta });

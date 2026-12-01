@@ -5,7 +5,7 @@ export const FISH_GIFT = "thing-fishtank";
 export type Fish = {
   name?: string; color: string; hex: string; from: string; got: number;
   fed: number; played: number; cleaned: number;
-  traits: string[]; nestUntil?: number; nests: number;
+  traits: string[]; nestUntil?: number; nests: number; big?: boolean;   // big: the big aquarium (plants, shrimp, a snail)
   log: { t: string; what: string }[];
 };
 const COLORS: [string, string][] = [["royal blue", "#2a5bd7"], ["ruby red", "#c4233a"], ["violet", "#7a3fc4"], ["turquoise", "#1fb3ad"], ["copper orange", "#e07a2c"]];
@@ -31,7 +31,7 @@ export function newFish(from: string, now: number): Fish {
 
 // how the fish is doing (never anything worse than mopey)
 export function fishMood(f: Fish, now: number): { id: string; word: string; why: string } {
-  const hungry = now - f.fed > 12 * H, bored = now - f.played > 10 * H, cloudy = now - f.cleaned > 4 * 24 * H;
+  const hungry = now - f.fed > 12 * H, bored = now - f.played > (f.big ? 16 : 10) * H, cloudy = now - f.cleaned > (f.big ? 7 : 4) * 24 * H;
   if (hungry && bored) return { id: "mopey", word: "mopey", why: "he's hungry and nobody's played with him for a while" };
   if (hungry) return { id: "hungry", word: "hungry", why: "he hasn't been fed for a while" };
   if (cloudy) return { id: "sluggish", word: "a bit sluggish", why: "his tank water is getting cloudy" };
@@ -39,7 +39,7 @@ export function fishMood(f: Fish, now: number): { id: string; word: string; why:
   if (f.nestUntil && now < f.nestUntil) return { id: "proud", word: "proud", why: "he's built a bubble nest" };
   return { id: "happy", word: "happy", why: "fed, played with and swimming about" };
 }
-const cloudyTank = (f: Fish, now: number) => now - f.cleaned > 4 * 24 * H;
+const cloudyTank = (f: Fish, now: number) => now - f.cleaned > (f.big ? 7 : 4) * 24 * H;
 
 export function fishActivities(f: Fish | undefined, place: string, now: number) {
   const acts: Record<string, { food?: number; energy?: number; joy?: number }> = {};
@@ -48,6 +48,7 @@ export function fishActivities(f: Fish | undefined, place: string, now: number) 
   if (now - f.fed > 4 * H) acts["feed my fish"] = { joy: 5 };
   acts["watch my fish swim"] = { joy: 6, energy: 1 };
   acts["play with my fish by tracing my beak along the glass"] = { joy: 8 };
+  if (f.big) { acts["watch my fish explore his big aquarium"] = { joy: 8, energy: 2 }; acts["watch the cherry shrimp and the snail tidy the gravel"] = { joy: 6, energy: 2 }; }
   if (now - f.cleaned > 2 * 24 * H) acts["clean my fish tank"] = { joy: 4, energy: -4 };
   return acts;
 }
@@ -86,6 +87,12 @@ export function doFish(f: Fish | undefined, action: string, note: string, t: str
     f.played = now;
     const tr = learn(0.25);
     out = tr ? { note: `played with ${nm()} - he ${tr}`, learned: `${nm()} ${tr}` } : { note: maybeNest() ? `played with ${nm()}, who then built a bubble nest!` : `${nm()} chased my beak up and down the glass` };
+  } else if (action === "watch my fish explore his big aquarium") {
+    f.played = now;
+    const tr = learn(0.3);
+    out = tr ? { note: `watched ${nm()} explore - he ${tr}`, learned: `${nm()} ${tr}` } : { note: `${nm()} swam through the plants, past the bubbling treasure chest, and peeked in at the snail` };
+  } else if (action === "watch the cherry shrimp and the snail tidy the gravel") {
+    out = { note: "the little red shrimp picked at the plants and the snail slid slowly along the glass, cleaning as it went" };
   } else if (action === "clean my fish tank") {
     f.cleaned = now;
     out = { note: `the water in ${nm()}'s tank is sparkling clear again` };
@@ -98,7 +105,7 @@ export function fishLines(f: Fish | undefined, now: number) {
   if (!f) return "";
   if (!f.name) return `You have a new pet: a ${f.color} betta fish in a tank in your house (a gift from ${f.from}). He doesn't have a name yet - you get to choose it.`;
   const m = fishMood(f, now);
-  return `Your pet: ${f.name}, a ${f.color} betta fish who lives in a tank in your house (a gift from ${f.from}). Right now he's ${m.word} (${m.why}). ` +
+  return `Your pet: ${f.name}, a ${f.color} betta fish who lives in ${f.big ? "a big aquarium (live plants, a bubbling treasure chest, cherry shrimp and a snail)" : "a tank"} in your house (a gift from ${f.from}). Right now he's ${m.word} (${m.why}). ` +
     (f.traits.length ? `Things you've noticed about him: ${f.traits.slice(-5).join("; ")}. ` : "You're still getting to know him. ") +
     (f.nests ? `He's built ${f.nests} bubble nest${f.nests === 1 ? "" : "s"}. ` : "") +
     "He needs feeding about twice a day, playing with, and his tank cleaned every few days. He can't get ill - just mopey if you forget him.";
@@ -107,6 +114,6 @@ export function fishLines(f: Fish | undefined, now: number) {
 export function fishView(f: Fish | undefined, now: number) {
   if (!f) return null;
   const m = fishMood(f, now);
-  return { name: f.name ?? null, color: f.color, hex: f.hex, mood: m, traits: f.traits, nest: !!(f.nestUntil && now < f.nestUntil), cloudy: cloudyTank(f, now),
+  return { big: !!f.big, name: f.name ?? null, color: f.color, hex: f.hex, mood: m, traits: f.traits, nest: !!(f.nestUntil && now < f.nestUntil), cloudy: cloudyTank(f, now),
     fedAgo: now - f.fed, nests: f.nests, from: f.from, log: f.log.slice(-8) };
 }

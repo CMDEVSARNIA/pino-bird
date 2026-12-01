@@ -1,11 +1,12 @@
 import { cachedVoice, speak, voiceReady } from "../lib/voice.mts";
+import { canBuyPresents, xmasFor } from "../lib/christmas.mts";
 import type { Config, Context } from "@netlify/functions";
 import { earn, EARN, identityPrompt, isNight, liteArt, parseJSON, publicView, seedsOf, START_SEEDS, talkPrompt, viewSnapshot, type Person, type ViewSnapshot } from "../lib/pino.mts";
 import { ask, hasBrain } from "../lib/brain.mts";
 import { GIFTS, GIFT_BY_ID, QUICK_TREAT_PRICE, repeatable } from "../lib/gifts.mts";
 import { cocoaWeather } from "../lib/more.mts";
 import {
-  addChat, addEvent, addNote, claimGift, claimedGiftIds, countEvents, countNotes, getPerson, loadState, meet,
+  addChat, addEvent, addNote, claimGift, loadPhoto, claimedGiftIds, countEvents, countNotes, getPerson, loadState, meet,
   getBoost, peopleIndex, recentChats, setBoost, store, updatePerson, saveEyes, eyesAge, loadView, type Who,
 } from "../lib/store.mts";
 import { EXHIBIT_BY_ID } from "../lib/museum.mts";
@@ -66,7 +67,7 @@ export default async (req: Request, context: Context) => {
     const body = {
       ...liteArt({ ...view, unread, chats: chats.map(({ at, you, pino, name, react }) => ({ at, you, pino, name, react })) }, full),
       version: context?.deploy?.id ?? "",
-      giftsAvailable: GIFTS.filter((g) => !gone.has(g.id) && (g.kind !== "cocoa" || gc.cocoaOk) && (g.kind !== "birdcake" || gc.received.includes("thing-feeder")) && (g.kind !== "fishfood" || gc.fishHungry) && (g.id !== "thing-pipbowtie" || gc.teddy)).map(({ id, kind, name, emoji, desc, price }) => ({ id, kind, name, emoji, desc, price })),
+      giftsAvailable: GIFTS.filter((g) => !gone.has(g.id) && (g.kind !== "cocoa" || gc.cocoaOk) && (g.kind !== "birdcake" || gc.received.includes("thing-feeder")) && (g.kind !== "fishfood" || gc.fishHungry) && (g.id !== "thing-pipbowtie" || gc.teddy) && (g.kind !== "xmas" || gc.xmasBuy) && (g.id !== "thing-bigtank" || (gc.fish && !gc.bigTank))).map(({ id, kind, name, emoji, desc, price }) => ({ id, kind, name, emoji, desc, price })),
       voice: voiceReady(),
       me: { eyes: canBeEyes(meId, mePerson), owner: OWNERS.has(meId), boostUntil: OWNERS.has(meId) ? boost : undefined, letters: (mePerson?.letters ?? []).slice(-20), name: mePerson?.name ?? null, seeds: seedsOf(mePerson), earned: mePerson?.earned ?? null, rules: EARN, treatPrice: QUICK_TREAT_PRICE },
       friends: Object.values(people).filter((p) => p.visits > 0).sort((a, b) => b.lastSeen - a.lastSeen).slice(0, 30)
@@ -77,6 +78,14 @@ export default async (req: Request, context: Context) => {
     const head = { "ETag": tag, "X-Server-Now": String(now), "Cache-Control": "no-store" };
     if (!full && req.headers.get("if-none-match") === tag) return new Response(null, { status: 304, headers: head });
     return new Response(JSON.stringify({ ...body, serverNow: now }), { headers: { "Content-Type": "application/json", ...head } });
+  }
+
+  // a photo from Pino's album
+  if (pathname === "/api/photo") {
+    const key = url.searchParams.get("key") ?? "";
+    if (!/^p-\d{10,16}$/.test(key)) return json({ ok: false }, 400);
+    const jpg = await loadPhoto(key);
+    return jpg ? new Response(jpg, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" } }) : json({ ok: false }, 404);
   }
 
   // Pino's voice: one of his chat replies, spoken (made once, then kept)
@@ -200,6 +209,12 @@ export default async (req: Request, context: Context) => {
     if (gift.kind === "cocoa" && !cocoaWeather(s.weather, now)) return json({ ok: false, error: "It's too warm for cocoa right now!" }, 409);
     if (gift.kind === "birdcake" && !(s.gifts?.received ?? []).includes("thing-feeder")) return json({ ok: false, error: "Pino needs a bird feeder first." }, 409);
     if (gift.kind === "fishfood" && !s.fish) return json({ ok: false, error: "Pino doesn't have a fish yet." }, 409);
+    if (gift.kind === "xmas") {
+      if (!canBuyPresents(now)) return json({ ok: false, error: "Christmas presents can go under his tree from December 1 to 24." }, 409);
+      const mine = xmasFor(s.xmas, now).presents.filter((p) => !p.opened && p.who === who.id).length;
+      if (mine >= 3) return json({ ok: false, error: "You've already put 3 presents under his tree - that's plenty! 🎄" }, 409);
+    }
+    if (gift.id === "thing-bigtank" && (!s.fish || s.fish.big)) return json({ ok: false, error: s.fish ? "His fish already has the big aquarium!" : "Pino needs his fish first." }, 409);
     if (gift.id === "thing-pipbowtie" && !s.teddy) return json({ ok: false, error: "Pino needs his penguin teddy first." }, 409);
     if (gift.kind === "fishfood" && Date.now() - s.fish!.fed < 4 * 3_600_000) return json({ ok: false, error: `${s.fish!.name ?? "His fish"} has been fed recently - not too much!` }, 409);
     await addEvent({ type: "gift", id: gift.id, at: now, who, ...extra });
@@ -283,7 +298,7 @@ export default async (req: Request, context: Context) => {
 };
 
 export const config: Config = {
-  path: ["/api/state", "/api/message", "/api/pet", "/api/treat", "/api/give", "/api/talk", "/api/watch", "/api/museum-image", "/api/letter-read", "/api/boost", "/api/eyes", "/api/voice"],
+  path: ["/api/state", "/api/message", "/api/pet", "/api/treat", "/api/give", "/api/talk", "/api/watch", "/api/museum-image", "/api/letter-read", "/api/boost", "/api/eyes", "/api/voice", "/api/photo"],
   method: ["GET", "POST"],
 };
 
