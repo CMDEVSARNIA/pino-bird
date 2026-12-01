@@ -231,6 +231,7 @@
   h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 6px 0; }
   .you { color: var(--muted); }
   .pino { margin-top: 3px; padding-left: 10px; border-left: 3px solid var(--accent); }
+  .pino .hear { border: 0; background: var(--soft); border-radius: 99px; font-size: 13px; padding: 1px 8px; margin-left: 6px; cursor: pointer; vertical-align: middle; }
   .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .art { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 8px; cursor: pointer; text-align: left; font: inherit; color: inherit; }
   .art img, .art .sketch { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: #fffdf6; object-fit: contain; }
@@ -2958,7 +2959,12 @@ function renderChat() {
     const li = el("li");
     const said = el("div", "you", `${c.name || "Someone"}: ${c.you}`);
     if (c.react) said.append(el("span", "react", c.react));
-    li.append(el("span", "meta", new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })), said, el("div", "pino", `${s.name}: ${c.pino}`));
+    const reply = el("div", "pino", `${s.name}: ${c.pino}`);
+    if (s.voice && c.pino && !c.pino.startsWith("💤")) {
+      const hear = el("button", "hear", "🔊"); hear.type = "button"; hear.title = `Hear ${s.name} say it`;
+      hear.addEventListener("click", () => playVoice(c.at, true)); reply.append(hear);
+    }
+    li.append(el("span", "meta", new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })), said, reply);
     return li;
   }, "Say hi to Pino using the box under the town!");
 }
@@ -3584,6 +3590,15 @@ setInterval(() => {
     [o, o2, vib].forEach((n) => { n.start(t); n.stop(t + 0.23); });
   });
 }, 4500);
+// ---- Pino's voice: his chat replies, spoken (only when sound is on, or when you tap 🔊 on a reply)
+let voiceAudio = null;
+function playVoice(at, tapped) {
+  if (!latest?.voice || (!soundOn && !tapped)) return;
+  voiceAudio?.pause();
+  const a = new Audio(`/api/voice?at=${at}`); voiceAudio = a;
+  a.addEventListener("error", () => { if (tapped) toast(`${latest?.name || "Pino"}'s voice is resting right now. Try again later!`); });
+  a.play().catch(() => { if (tapped) toast("Tap 🔇 to turn the sound on first."); });
+}
 const chirp = (happy) => { if (soundOn && gramophone.ctx) pinoChirp(gramophone.ctx, gramophone.ctx.destination, happy); };
 function syncMusic(m) {
   if (ambience && latest) ambience.setNight(!!latest.night);
@@ -3602,7 +3617,7 @@ $("soundBtn").addEventListener("click", () => {
     if (latest?.music?.on) gramophone.play(latest.music.song, latest.music.since);
     toast("Sound on: the breeze, the birds, Pino's whistle and his gramophone.");
     chirp(false);
-  } else { ambience?.stop(); gramophone.disable(); }
+  } else { ambience?.stop(); gramophone.disable(); voiceAudio?.pause(); }
 });
 
 // ---- seeds 🌱: the spectator currency
@@ -3683,7 +3698,7 @@ function renderGive(s) {
         const j = await post("/api/give", { id: g.id, text: msg?.value.trim(), from: where?.value.trim() });
         if (j.ok && g.kind === "postcard") { where.value = ""; msg.value = ""; }
         if (typeof j.seeds === "number") setSeeds(j.seeds);
-        if (j.ok) { toast(j.reaction); if (["seedpack", "postcard", "cocoa", "birdcake"].includes(g.kind)) { btn.disabled = false; btn.textContent = label; } else card.remove(); if (world) { g.kind === "treat" || g.kind === "snack" ? world.treat() : world.pet(); } setTimeout(refresh, 1500); }
+        if (j.ok) { toast(j.reaction); if (["treat", "seedpack", "postcard", "cocoa", "birdcake"].includes(g.kind)) { btn.disabled = false; btn.textContent = label; } else card.remove(); if (world) { g.kind === "treat" || g.kind === "snack" ? world.treat() : world.pet(); } setTimeout(refresh, 1500); }
         else { toast(j.error || "That didn't work. Try again."); btn.disabled = false; btn.textContent = label; if (j.error && /already/.test(j.error)) { card.remove(); } }
       };
       grid.append(card);
@@ -3810,6 +3825,7 @@ $("talkForm").addEventListener("submit", async (e) => {
     if (typeof j.seeds === "number") setSeeds(j.seeds, j.got);
     seenChat = Math.max(seenChat, j.at || 0);
     speaking = Date.now() + 14000; showBubble("speech", j.reply); chirp(/happy|excited/.test(j.mood || ""));
+    playVoice(j.at);   // he says it out loud (sound on, and his voice set up)
     const youLine = el("div", "you", `You: ${text}`); if (j.react) youLine.append(el("span", "react", j.react));
     box.replaceChildren(youLine, el("div", "pino", `${latest ? latest.name : "Pino"}: ${j.reply}`));
     if (world && /happy|excited/.test(j.mood || "")) world.pet();

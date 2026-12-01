@@ -1054,8 +1054,8 @@ export function applyVisits(s: State, visits: Visit[], now: number) {
     if (g.kind === "postcard") {
       s.more ??= {};
       s.more.postcards = [...(s.more.postcards ?? []), { from: whoName(v), place: v.from || "somewhere", text: v.text || "Hello!", t, at: now }].slice(-40);
-    } else if (g.kind === "cocoa") {
-      // drunk straight away
+    } else if (g.kind === "cocoa" || g.kind === "treat") {
+      // eaten (or drunk) straight away - and there's always more in the shop
     } else if (g.kind === "fishfood") {
       if (s.fish) { s.fish.fed = now; s.fish.log = [...s.fish.log, { t, what: `${whoName(v)} fed ${s.fish.name ?? "my fish"}` }].slice(-40); }
     } else if (g.kind === "birdcake") {

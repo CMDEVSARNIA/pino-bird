@@ -27,6 +27,7 @@ const TREATS: Omit<Gift, "price">[] = [
   { id: "treat-seeds", kind: "treat", name: "a bag of sunflower seeds", emoji: "🌻", desc: "Salty, crunchy, very peckable.", effects: { food: 18, joy: 6 } },
   { id: "treat-cake", kind: "treat", name: "a slice of birthday cake", emoji: "🎂", desc: "With a candle. It doesn't have to be his birthday.", effects: { food: 25, joy: 15 } },
   { id: "treat-cocoa", kind: "treat", name: "a mug of hot cocoa", emoji: "☕", desc: "With tiny marshmallows.", effects: { food: 10, energy: 6, joy: 10 } },
+  { id: "treat-strawberries", kind: "treat", name: "a little basket of fresh strawberries", emoji: "🍓", desc: "Sweet, red and juicy, from the farm stand.", effects: { food: 18, joy: 10 } },
   { id: "treat-worms", kind: "treat", name: "a bowl of juicy worms", emoji: "🪱", desc: "A kiwi's favourite. Wriggly.", effects: { food: 35, joy: 7 } },
 ];
 
@@ -91,7 +92,7 @@ const SEEDPACKS: Omit<Gift, "price">[] = Object.values(CROPS).map((c) => ({
   id: `seeds-${c.id}`, kind: "seedpack" as const, name: `a packet of ${c.name} seeds`, emoji: c.emoji,
   desc: `Pino plants them in his garden by the house. ${c.flower ? "They bloom" : "They're ready to eat"} after about ${c.hours / 24 === Math.round(c.hours / 24) ? `${c.hours / 24} day${c.hours === 24 ? "" : "s"}` : `${c.hours} hours`} of growing, if he keeps them watered.`,
 }));
-export const repeatable = (g: { kind: string }) => ["seedpack", "postcard", "cocoa", "birdcake", "fishfood"].includes(g.kind);
+export const repeatable = (g: { kind: string }) => ["treat", "seedpack", "postcard", "cocoa", "birdcake", "fishfood"].includes(g.kind);   // food always restocks
 
 // Things to wear: he puts them on when the weather suits them
 const OUTFITS: Omit<Gift, "price">[] = [

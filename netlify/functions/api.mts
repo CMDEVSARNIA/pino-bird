@@ -1,3 +1,4 @@
+import { cachedVoice, speak, voiceReady } from "../lib/voice.mts";
 import type { Config, Context } from "@netlify/functions";
 import { earn, EARN, identityPrompt, isNight, liteArt, parseJSON, publicView, seedsOf, START_SEEDS, talkPrompt, viewSnapshot, type Person, type ViewSnapshot } from "../lib/pino.mts";
 import { ask, hasBrain } from "../lib/brain.mts";
@@ -66,6 +67,7 @@ export default async (req: Request, context: Context) => {
       ...liteArt({ ...view, unread, chats: chats.map(({ at, you, pino, name, react }) => ({ at, you, pino, name, react })) }, full),
       version: context?.deploy?.id ?? "",
       giftsAvailable: GIFTS.filter((g) => !gone.has(g.id) && (g.kind !== "cocoa" || gc.cocoaOk) && (g.kind !== "birdcake" || gc.received.includes("thing-feeder")) && (g.kind !== "fishfood" || gc.fishHungry) && (g.id !== "thing-pipbowtie" || gc.teddy)).map(({ id, kind, name, emoji, desc, price }) => ({ id, kind, name, emoji, desc, price })),
+      voice: voiceReady(),
       me: { eyes: canBeEyes(meId, mePerson), owner: OWNERS.has(meId), boostUntil: OWNERS.has(meId) ? boost : undefined, letters: (mePerson?.letters ?? []).slice(-20), name: mePerson?.name ?? null, seeds: seedsOf(mePerson), earned: mePerson?.earned ?? null, rules: EARN, treatPrice: QUICK_TREAT_PRICE },
       friends: Object.values(people).filter((p) => p.visits > 0).sort((a, b) => b.lastSeen - a.lastSeen).slice(0, 30)
         .map(({ name, visits, note, lastSeen, bond }) => ({ name, visits, note, lastSeen, bond: bondLabel(bond ?? 0) })),
@@ -75,6 +77,20 @@ export default async (req: Request, context: Context) => {
     const head = { "ETag": tag, "X-Server-Now": String(now), "Cache-Control": "no-store" };
     if (!full && req.headers.get("if-none-match") === tag) return new Response(null, { status: 304, headers: head });
     return new Response(JSON.stringify({ ...body, serverNow: now }), { headers: { "Content-Type": "application/json", ...head } });
+  }
+
+  // Pino's voice: one of his chat replies, spoken (made once, then kept)
+  if (pathname === "/api/voice") {
+    const at = Number(url.searchParams.get("at"));
+    if (!at) return json({ ok: false }, 400);
+    const key = `chat-${at}`;
+    const hit = await cachedVoice(key);
+    const mp3Head = { "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=31536000, immutable" };
+    if (hit) return new Response(hit, { headers: mp3Head });
+    const chat = (await recentChats(40)).find((c) => c.at === at);
+    if (!chat || !chat.pino || chat.pino.startsWith("💤")) return json({ ok: false, error: "nothing to say" }, 404);
+    const { mp3, why } = await speak(key, chat.pino);
+    return mp3 ? new Response(mp3, { headers: mp3Head }) : json({ ok: false, error: why }, voiceReady() ? 429 : 503);
   }
 
   if (req.method !== "POST") return new Response("Not found", { status: 404 });
@@ -180,6 +196,7 @@ export default async (req: Request, context: Context) => {
       extra = { text: clean(b.text, 160), from: clean(b.from, 40) };
       if (!extra.text || !extra.from) return json({ ok: false, error: "Write where you are and a little message first." }, 400);
     }
+    if (gift.kind === "treat" && s.needs.food >= 95) return json({ ok: false, error: "Pino pats his round tummy. He's too full right now - try again a bit later!" }, 409);
     if (gift.kind === "cocoa" && !cocoaWeather(s.weather, now)) return json({ ok: false, error: "It's too warm for cocoa right now!" }, 409);
     if (gift.kind === "birdcake" && !(s.gifts?.received ?? []).includes("thing-feeder")) return json({ ok: false, error: "Pino needs a bird feeder first." }, 409);
     if (gift.kind === "fishfood" && !s.fish) return json({ ok: false, error: "Pino doesn't have a fish yet." }, 409);
@@ -266,7 +283,7 @@ export default async (req: Request, context: Context) => {
 };
 
 export const config: Config = {
-  path: ["/api/state", "/api/message", "/api/pet", "/api/treat", "/api/give", "/api/talk", "/api/watch", "/api/museum-image", "/api/letter-read", "/api/boost", "/api/eyes"],
+  path: ["/api/state", "/api/message", "/api/pet", "/api/treat", "/api/give", "/api/talk", "/api/watch", "/api/museum-image", "/api/letter-read", "/api/boost", "/api/eyes", "/api/voice"],
   method: ["GET", "POST"],
 };
 
