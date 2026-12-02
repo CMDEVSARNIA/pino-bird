@@ -39,6 +39,7 @@
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif; }
   body { padding: env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom)); }
+  html, body { overflow-x: clip; max-width: 100%; }   /* the page never slides sideways on a phone */
   .wrap { max-width: 560px; margin: 0 auto; padding: 10px 12px; }
 
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 4px 2px 10px; }
@@ -131,7 +132,8 @@
   .readcard .x { position: absolute; right: 10px; top: 6px; border: 0; background: none; font-size: 22px; cursor: pointer; color: #8a7a60; }
   .readcard .rhead { font-weight: 800; font-size: 16px; padding-right: 24px; }
   .readcard .rhead small { display: block; font-weight: 500; color: #8a7a60; font-size: 12.5px; }
-  .readcard .rstatus { font-size: 12.5px; color: #6b8a4a; margin: 4px 0 6px; min-height: 16px; }
+  .readcard .rstatus { font-size: 12.5px; color: #6b8a4a; margin: 4px 0 6px; min-height: 16px; flex-shrink: 0; }
+  .readcard .rhead, .readcard .rnav, .readcard .rthought { flex-shrink: 0; }
   .readcard .rpage { flex: 1; overflow: auto; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.6; color: #2b2418; background: #fbf5e6; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; transition: opacity .35s ease; }
   .readcard .rpage.turn { opacity: 0; }
   .readcard .rnav { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; }
@@ -192,9 +194,13 @@
   .exhibit .meta { color: var(--muted); font-size: 12px; }
   .exhibit q { display: block; margin-top: 5px; font-style: italic; }
   .exhibit .hallname { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 6px; }
-  .controls { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
-  .fab { border: 0; background: rgba(255,255,255,.95); color: var(--ink); border-radius: 999px; padding: 9px 13px;
+  .controls { position: absolute; right: 10px; bottom: 10px; left: 10px; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: nowrap; pointer-events: none; }
+  .controls > * { pointer-events: auto; }
+  .fab { border: 0; background: rgba(255,255,255,.95); color: var(--ink); border-radius: 999px; padding: 9px 13px; height: 40px; flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap;
     font: inherit; font-size: 14px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
+  @media (max-width: 400px) { .controls { gap: 6px; right: 8px; left: 8px; bottom: 8px; } .fab { padding: 0 11px; height: 38px; font-size: 13px; } }
+  @media (max-width: 345px) { .controls { gap: 4px; } .fab { padding: 0 8px; font-size: 12px; } }
   .fab[aria-pressed="true"] { background: #2b2a27; color: #fff; }
   .fab:disabled { opacity: .5; }
   .nogl { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: var(--muted); }
@@ -316,7 +322,7 @@
   .hud .need { display: grid; grid-template-columns: 16px 64px 20px; gap: 6px; align-items: center; font-size: 12px; }
   .hud .need b { font-size: 11px; font-weight: 800; color: #4a4339; text-align: right; font-variant-numeric: tabular-nums; }
   .hud .bar { height: 6px; }
-  .hint { top: auto; bottom: 62px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .hint { top: auto; bottom: 62px; left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
 
   .nowline { display: block; width: 100%; text-align: left; margin-top: 10px; padding: 9px 12px; border: 1px solid var(--line); background: var(--card);
     border-radius: 12px; font: inherit; color: var(--ink); cursor: pointer; }
@@ -348,7 +354,8 @@
   .tabs .badge { position: absolute; top: -4px; right: 2px; margin: 0; }
   .srcs { display: block; margin-top: 4px; color: var(--muted); } .srcs a { color: #5a7a3a; }
   .subs { display: flex; gap: 4px; background: var(--soft); border-radius: 999px; padding: 3px; margin-bottom: 10px; }
-  .sub { flex: 1; border: 0; background: none; border-radius: 999px; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .sub { flex: 1 1 0; min-width: 0; border: 0; background: none; border-radius: 999px; padding: 6px 2px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 380px) { .sub { font-size: 12px; letter-spacing: -.1px; } }
   .sub[aria-selected="true"] { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   section[hidden] { display: none; }
   .fineprint { font-size: 12px; color: var(--muted); margin-top: 14px; }
@@ -3426,7 +3433,7 @@ async function showReadPage() {
   const his = r && r.slug === reader.slug ? r.page : null;
   $("readHead").replaceChildren(document.createTextNode(book.title), el("small", null, `by ${book.author} (${book.year})`));
   const name = s?.name || "Pino";
-  $("readStatus").textContent = his == null ? `${name} has put this book down for now.` : reader.page === his ? `📖 ${name} is reading this page right now (page ${his} of ${n})` : `Page ${reader.page} of ${n} · ${name} is on page ${his}`;
+  $("readStatus").textContent = his == null ? `${name} has put this book down for now.` : reader.page === his ? `📖 ${name}'s reading this page now · ${his} of ${n}` : `Page ${reader.page} of ${n} · ${name}'s on page ${his}`;
   const key = `${reader.slug}:${reader.page}`;
   if (key !== reader.shownKey) {
     const pg = $("readPage"), first = !reader.shownKey;
