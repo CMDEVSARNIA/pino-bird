@@ -33,6 +33,14 @@ GIFT_BOOKS = [
     (236, "jungle-book", "The Jungle Book", "Rudyard Kipling", 1894),
     (14837, "tom-kitten", "The Tale of Tom Kitten", "Beatrix Potter", 1907),
     (14848, "miss-moppet", "The Story of Miss Moppet", "Beatrix Potter", 1906),
+    # December 2026 assortment (fetched from the GITenberg mirror of Project Gutenberg)
+    (14872, "squirrel-nutkin", "The Tale of Squirrel Nutkin", "Beatrix Potter", 1903),
+    (15077, "jeremy-fisher", "The Tale of Mr. Jeremy Fisher", "Beatrix Potter", 1906),
+    (2557, "mother-west-wind", "Old Mother West Wind", "Thornton W. Burgess", 1910),
+    (46988, "west-wind-when", "Mother West Wind \"When\" Stories", "Thornton W. Burgess", 1917),
+    (3074, "burgess-bird-book", "The Burgess Bird Book for Children", "Thornton W. Burgess", 1919),
+    (2441, "burgess-animal-book", "The Burgess Animal Book for Children", "Thornton W. Burgess", 1920),
+    (1450, "pollyanna", "Pollyanna", "Eleanor H. Porter", 1913),
 ]
 # Art instruction books visitors can give him: he learns to draw from them
 ART_BOOKS = [
@@ -80,6 +88,13 @@ OPENING = {  # where each story really begins (skips contents pages and front ma
     "jungle-book": "It was seven o'clock of a very warm evening in the Seeonee hills",
     "tom-kitten": "Once upon a time there were three little kittens",
     "miss-moppet": "This is a Pussy called Miss Moppet",
+    "squirrel-nutkin": "This is a Tale about a tail",
+    "jeremy-fisher": "Once upon a time there was a frog called Mr. Jeremy Fisher",
+    "mother-west-wind": "Old Mother West Wind came down from the Purple Hills in the golden light",
+    "west-wind-when": "all the joyous sounds of all the year",
+    "burgess-bird-book": "Lipperty-lipperty-lip scampered Peter Rabbit behind the tumble-down",
+    "burgess-animal-book": "As sure as you're alive now, Peter Rabbit, some day I will catch",
+    "pollyanna": "Miss Polly Harrington entered her kitchen a little hurriedly",
     "blackboard-drawing": "Upon entering a schoolroom the teacher finds the blackboards bare",
     "elements-of-drawing": "It may perhaps be thought, that in prefacing a manual of drawing",
     "practice-of-drawing": "Permit me in the first place to anticipate the disappointment",
@@ -137,6 +152,7 @@ for gid, slug, title, author, year in BOOKS + GIFT_BOOKS + ART_BOOKS + [b[:5] fo
         if end is not None: paras = paras[:end + 1]
     if slug == "velveteen-rabbit" and paras[0].startswith("HERE was"):  # restore the drop-cap letter
         paras[0] = "There was" + paras[0][len("HERE was"):]
+    paras = [p.replace("Honest Injun", "Honest") for p in paras]   # one dated phrase in Pollyanna, softened for the kids reading along
     pages = paginate(paras)
     (OUT / f"{slug}.json").write_text(json.dumps({"slug": slug, "title": title, "author": author, "year": year, "pages": pages}, ensure_ascii=False))
     catalog.append({"slug": slug, "title": title, "author": author, "year": year, "pages": len(pages), "gift": (gid, slug, title, author, year) in GIFT_BOOKS + ART_BOOKS or slug in HOLIDAY, "art": (gid, slug, title, author, year) in ART_BOOKS, "holiday": HOLIDAY.get(slug, "")})

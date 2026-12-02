@@ -484,6 +484,7 @@
     <section data-sub="art-drawings"><div class="gallery" id="drawings"></div></section>
     <section data-sub="art-books" hidden>
       <div id="shelf"></div>
+      <div id="gaveAway" hidden><h3 style="margin-top:14px">📦 Passed on to the Little Free Library</h3><p class="muted">Books he gave a fair try but didn't enjoy. He put them in the book box outside the library for another reader.</p><ul class="list" id="gaveList"></ul></div>
       <h3 style="margin-top:14px">What he thought while reading</h3>
       <ul class="list" id="reading"></ul>
     </section>
@@ -640,6 +641,14 @@ function buildWorld() {
 
   // ---- LIBRARY
   const lib = new THREE.Group(); lib.position.set(4.8, 0, -5.2); scene.add(lib);
+  // the Little Free Library: a little wooden book box on a post beside the library door ("take a book, leave a book")
+  { const lfl = new THREE.Group(); lfl.position.set(1.75, 0, 2.35); lfl.rotation.y = -0.35; lib.add(lfl);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.95, 6), M(0x7a5232)), lfl).position.y = 0.47;
+    add(box(0.55, 0.45, 0.4, M(0x3f7fa8)), lfl).position.y = 1.15;
+    const roof = add(new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.24, 4), M(0xc0503a)), lfl); roof.position.y = 1.5; roof.rotation.y = Math.PI / 4;
+    add(new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.33), new THREE.MeshStandardMaterial({ color: 0xcfe8f5, transparent: true, opacity: 0.45, roughness: 0.1 })), lfl, { cast: false }).position.set(0, 1.15, 0.235);
+    add(box(0.44, 0.33, 0.01, M(0x2a2420)), lfl, { cast: false }).position.set(0, 1.15, 0.205);   // the dark inside of the box
+    [0xd33a3a, 0xe2b93a, 0x2f8a4a, 0x7a4ad3, 0x3a6fd3].forEach((c, i) => add(box(0.06, 0.2 + (i % 2) * 0.04, 0.02, M(c)), lfl, { cast: false }).position.set(-0.15 + i * 0.075, 1.07 + (i % 2) * 0.02, 0.22)); }
   add(box(4.8, 0.25, 3.3, M(0xcfc6b5)), lib, { receive: true }).position.y = 0.12;
   add(box(4.4, 2.4, 2.8, M(0xe8e1d3)), lib).position.y = 1.45;
   const tri = new THREE.Shape(); tri.moveTo(-2.6, 0); tri.lineTo(2.6, 0); tri.lineTo(0, 1.1); tri.lineTo(-2.6, 0);
@@ -1378,6 +1387,7 @@ function buildWorld() {
     [/my (new )?fish|fish tank/, V(-1.62, 0, -2.0), V(-1.05, 0.8, -HD + 0.3)],
   ];
   const LIB_SPOTS = [
+    [/Little Free Library/, V(0.3, 0, LD - 1.0), V(0.3, 0, LD + 2)],   // heading out the door with the book
     [/draw|paint|studied|study the drawing/, V(-2.2, 0.36, -0.35), V(-2.2, 0, 3)],
     [/journal/, V(1.5, 0.36, -2.0), V(1.5, 0, -4)],
     [/library computer|online/, V(1.05, 0.36, -2.0), V(1.05, 0, -4)],
@@ -3847,6 +3857,9 @@ function renderBooks(s) {
     row.append(el("span", null, b.title), bar, el("small", null, `${b.author} (${b.year}) · ${status}`));
     shelf.append(row);
   }
+  const gave = s.gaveAway || [];
+  $("gaveAway").hidden = !gave.length;
+  list("gaveList", gave, (g) => { const li = el("li"); li.append(el("span", "meta", `📦 ${g.t} · ${g.title}${g.from ? ` (a gift from ${g.from})` : ""}`), document.createTextNode(g.why || "It just wasn't for him.")); return li; }, "");
   list("reading", s.readingLog || [], (r) => {
     const li = el("li"); li.append(el("span", "meta", `📖 ${r.t} · ${r.title}, page ${r.page} of ${r.of}`), document.createTextNode(r.reaction)); return li;
   }, "He hasn't read anything yet. The books are in the library.");

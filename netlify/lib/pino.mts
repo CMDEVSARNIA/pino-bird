@@ -133,6 +133,7 @@ export type State = {
   journal: { t: string; text: string }[];
   drawings: Drawing[];
   books: Record<string, number>;                // pages read in each book
+  gaveAway?: { slug: string; title: string; t: string; why: string; from?: string }[];   // books he didn't enjoy, given to the Little Free Library
   lastRead: { slug: string; page: number } | null; // what he just read (he reacts next moment)
   readingLog: { t: string; slug: string; title: string; page: number; of: number; reaction: string }[];
   pendingDrawing: number | null;                 // index of a drawing he still has to put on paper
@@ -361,10 +362,11 @@ export function activitiesAt(s: State, place: string): Record<string, Effects> {
 
 export function hasBook(s: State, slug: string) {
   const b = BOOKS[slug];
-  return !!b && (!b.gift || (s.gifts?.received ?? []).includes(`book-${slug}`));
+  if (!b || (s.gaveAway ?? []).some((g) => g.slug === slug)) return false;   // he passed it on to the Little Free Library
+  return !b.gift || (s.gifts?.received ?? []).includes(`book-${slug}`);
 }
 
-export type Option = { type: "do" | "go" | "reply" | "rest" | "read" | "hang" | "letter" | "find" | "shelve"; name: string; label: string };
+export type Option = { type: "do" | "go" | "reply" | "rest" | "read" | "hang" | "letter" | "find" | "shelve" | "giveaway"; name: string; label: string };
 export type Pal = { id: string; name: string; note?: string };
 
 export const GALLERY_SIZE = 6;
@@ -414,7 +416,7 @@ export function buildOptions(s: State, notes: Note[], pals: Pal[] = []): Option[
   if (notes.length) {
     opts.push({ type: "reply", name: "reply to a visitor's note", label: 'reply to the visitor\'s note (write your reply in "note")' });
   }
-  if (here === "library") opts.push(...bookOptions(s));
+  if (here === "library") opts.push(...bookOptions(s), ...giveawayOptions(s));
   if (WALL_SIZE[here]) opts.push(...hangOptions(s, here));
   // out and about he sometimes spots a little treasure
   if (OUTDOORS.has(here) || here === "museum") {
@@ -517,7 +519,7 @@ export function townDescription(s: State) {
   const playing = s.music?.on ? `it's playing "${SONG_BY_ID[s.music.song]?.title}" right now` : "it's switched off right now";
   return [
     `- Your little house: your bed, a rug, a fireplace, an armchair, a TV with five free channels (weather, an aquarium cam, space, town news and cartoons${s.tv?.on ? " - it's on right now" : ""}) and a window over the path${extras("house").length ? `; plus ${extras("house").join(", ")}` : ""}.`,
-    `- The library: ${books} books on your shelf, your journal, a big drawing table, and - tucked inside at the back - your warm, cozy reading nook (squashy armchair, lamp, little crackling fireplace)${extras("library").length ? `; plus ${extras("library").join(", ")}` : ""}.`,
+    `- The library: ${books} books on your shelf, your journal, a big drawing table, and - tucked inside at the back - your warm, cozy reading nook (squashy armchair, lamp, little crackling fireplace); outside the door is a Little Free Library box, where you can pass on a book you honestly aren't enjoying so another reader can have it${extras("library").length ? `; plus ${extras("library").join(", ")}` : ""}.`,
     `- The library computer: a little laptop on your writing desk. A few times a day you can sit down and look something up online - anything you're curious about. You've looked up ${(s.webLog ?? []).length} thing${(s.webLog ?? []).length === 1 ? "" : "s"} so far${(s.webLog ?? []).length ? ` (lately: ${(s.webLog ?? []).slice(-3).map((w) => `"${w.question}"`).join(", ")})` : ""}.`,
     `- The vending machine: ${snacks.join(", ")} (no coins needed).`,
     ...(["house", "library"].filter((p) => wallOf(s, p).length).map((p) => `- Your drawings hanging ${p === "house" ? "at home" : "in the library"}: ${wallOf(s, p).map((d) => `"${d.title ?? "untitled"}"`).join(", ")}.`)),
@@ -777,6 +779,13 @@ export function applyChoice(
     s.tried[`read ${b.slug}`] = (s.tried[`read ${b.slug}`] ?? 0) + 1;
     deltas = { joy: 6 + (first ? 6 : 0) + (page === b.pages.length ? 10 : 0), energy: -1 };
     action = `${b.art ? "studied the drawing manual" : "read"} "${b.title}" (page ${page} of ${b.pages.length})`;
+    note = "";
+  } else if (opt.type === "giveaway" && BOOKS[opt.name] && hasBook(s, opt.name)) {
+    const b = BOOKS[opt.name];
+    const from = [...(s.gifts?.log ?? [])].reverse().find((g) => g.id === `book-${b.slug}`)?.from;
+    s.gaveAway = [...(s.gaveAway ?? []), { slug: b.slug, title: b.title, t, why: thought.slice(0, 240), from }].slice(-40);
+    deltas = { joy: 3, energy: -1 };
+    action = `gave "${b.title}" away to the Little Free Library box outside - it just wasn't for me, but someone else might love it${from ? ` (${from} gave it to me - I hope they don't mind)` : ""}`;
     note = "";
   } else if (opt.type === "find") {
     const tr = TREASURE_BY_ID[opt.name];
@@ -1231,6 +1240,7 @@ export function publicView(s: State, unread: number, now: number, chats: { at: n
     personality: s.personality, insights: s.insights.slice(-20),
     memories: s.memories.slice(-40), journal: s.journal.slice(-30),
     drawings: s.drawings.slice(-40), conversations: s.conversations.slice(-30),
+    gaveAway: (s.gaveAway ?? []).slice(-20),
     books: Object.values(BOOKS).filter((b) => hasBook(s, b.slug)).map((b) => ({ slug: b.slug, title: b.title, author: b.author, year: b.year, pages: b.pages.length, read: s.books[b.slug] ?? 0 })),
     readingLog: s.readingLog.slice(-40),
     wants: s.wants, pastWants: s.pastWants.slice(-15),
@@ -1285,6 +1295,16 @@ function bookOptions(s: State): Option[] {
       : `continue from page ${read + 1} of ${b.pages.length}`;
     return { type: "read" as const, name: b.slug, label: `${b.art ? "study the drawing manual" : b.holiday ? `read the holiday book ${b.holiday}` : "read"} "${b.title}" by ${b.author} (${where})` };
   });
+}
+
+// The Little Free Library outside: a book he's given a fair try (3+ pages) and isn't enjoying can go in the box
+// for another reader. Only one is offered at a time, with what he actually thought of it so far.
+function giveawayOptions(s: State): Option[] {
+  const tried = Object.values(BOOKS).filter((b) => hasBook(s, b.slug) && !b.art && (s.books[b.slug] ?? 0) >= 3 && (s.books[b.slug] ?? 0) < b.pages.length);
+  if (!tried.length) return [];
+  const b = tried[Math.floor(Math.random() * tried.length)];
+  const said = s.readingLog.filter((r) => r.slug === b.slug).slice(-2).map((r) => r.reaction.slice(0, 120)).join(" / ");
+  return [{ type: "giveaway", name: b.slug, label: `give "${b.title}" away to the Little Free Library box outside, for another reader (only if you honestly aren't enjoying it - it leaves your shelf for good${said ? `. What you thought while reading it: "${said}"` : ""})` }];
 }
 
 // ---------------------------------------------------------------------------

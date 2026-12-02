@@ -210,6 +210,76 @@
   "holiday": ""
  },
  {
+  "slug": "squirrel-nutkin",
+  "title": "The Tale of Squirrel Nutkin",
+  "author": "Beatrix Potter",
+  "year": 1903,
+  "pages": 6,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "jeremy-fisher",
+  "title": "The Tale of Mr. Jeremy Fisher",
+  "author": "Beatrix Potter",
+  "year": 1906,
+  "pages": 4,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "mother-west-wind",
+  "title": "Old Mother West Wind",
+  "author": "Thornton W. Burgess",
+  "year": 1910,
+  "pages": 79,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "west-wind-when",
+  "title": "Mother West Wind \"When\" Stories",
+  "author": "Thornton W. Burgess",
+  "year": 1917,
+  "pages": 134,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "burgess-bird-book",
+  "title": "The Burgess Bird Book for Children",
+  "author": "Thornton W. Burgess",
+  "year": 1919,
+  "pages": 368,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "burgess-animal-book",
+  "title": "The Burgess Animal Book for Children",
+  "author": "Thornton W. Burgess",
+  "year": 1920,
+  "pages": 380,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "pollyanna",
+  "title": "Pollyanna",
+  "author": "Eleanor H. Porter",
+  "year": 1913,
+  "pages": 274,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
   "slug": "blackboard-drawing",
   "title": "Blackboard Drawing",
   "author": "Frederick Whitney",

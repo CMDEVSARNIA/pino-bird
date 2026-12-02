@@ -24,6 +24,14 @@ import happy_prince from "../../public/books/happy-prince.json" with { type: "js
 import jungle_book from "../../public/books/jungle-book.json" with { type: "json" };
 import tom_kitten from "../../public/books/tom-kitten.json" with { type: "json" };
 import miss_moppet from "../../public/books/miss-moppet.json" with { type: "json" };
+// December 2026 assortment
+import squirrel_nutkin from "../../public/books/squirrel-nutkin.json" with { type: "json" };
+import jeremy_fisher from "../../public/books/jeremy-fisher.json" with { type: "json" };
+import mother_west_wind from "../../public/books/mother-west-wind.json" with { type: "json" };
+import west_wind_when from "../../public/books/west-wind-when.json" with { type: "json" };
+import burgess_bird_book from "../../public/books/burgess-bird-book.json" with { type: "json" };
+import burgess_animal_book from "../../public/books/burgess-animal-book.json" with { type: "json" };
+import pollyanna from "../../public/books/pollyanna.json" with { type: "json" };
 import blackboard_drawing from "../../public/books/blackboard-drawing.json" with { type: "json" };
 import elements_of_drawing from "../../public/books/elements-of-drawing.json" with { type: "json" };
 import practice_of_drawing from "../../public/books/practice-of-drawing.json" with { type: "json" };
@@ -64,6 +72,13 @@ export const BOOKS: Record<string, Book> = {
   "jungle-book": { ...(jungle_book as Raw), gift: true, art: false, holiday: "" },
   "tom-kitten": { ...(tom_kitten as Raw), gift: true, art: false, holiday: "" },
   "miss-moppet": { ...(miss_moppet as Raw), gift: true, art: false, holiday: "" },
+  "squirrel-nutkin": { ...(squirrel_nutkin as Raw), gift: true, art: false, holiday: "" },
+  "jeremy-fisher": { ...(jeremy_fisher as Raw), gift: true, art: false, holiday: "" },
+  "mother-west-wind": { ...(mother_west_wind as Raw), gift: true, art: false, holiday: "" },
+  "west-wind-when": { ...(west_wind_when as Raw), gift: true, art: false, holiday: "" },
+  "burgess-bird-book": { ...(burgess_bird_book as Raw), gift: true, art: false, holiday: "" },
+  "burgess-animal-book": { ...(burgess_animal_book as Raw), gift: true, art: false, holiday: "" },
+  "pollyanna": { ...(pollyanna as Raw), gift: true, art: false, holiday: "" },
   "blackboard-drawing": { ...(blackboard_drawing as Raw), gift: true, art: true, holiday: "" },
   "elements-of-drawing": { ...(elements_of_drawing as Raw), gift: true, art: true, holiday: "" },
   "practice-of-drawing": { ...(practice_of_drawing as Raw), gift: true, art: true, holiday: "" },
