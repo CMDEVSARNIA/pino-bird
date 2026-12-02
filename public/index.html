@@ -64,6 +64,7 @@
   .bubble.mini { padding: 3px 7px; font-size: 15px; border-radius: 999px; }
   .lastreply { margin-top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 15px; line-height: 1.45; }
   .lastreply[hidden] { display: none; }
+  .fab[hidden] { display: none; }
   .react { display: inline-block; margin-left: 6px; font-size: 15px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; vertical-align: middle; }
   .update { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60;
     background: var(--ink); color: #fff; border: 0; border-radius: 999px; padding: 11px 18px; font: inherit; font-weight: 800; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.25); cursor: pointer; white-space: nowrap; }
@@ -126,6 +127,18 @@
   .dream i { display: block; margin-top: 3px; }
   .livewrap { position: fixed; inset: 0; z-index: 61; background: rgba(43,42,39,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .livewrap[hidden] { display: none; }
+  .readcard { position: relative; background: #fffdf6; border-radius: 16px; padding: 14px 16px 12px; width: 100%; max-width: 520px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+  .readcard .x { position: absolute; right: 10px; top: 6px; border: 0; background: none; font-size: 22px; cursor: pointer; color: #8a7a60; }
+  .readcard .rhead { font-weight: 800; font-size: 16px; padding-right: 24px; }
+  .readcard .rhead small { display: block; font-weight: 500; color: #8a7a60; font-size: 12.5px; }
+  .readcard .rstatus { font-size: 12.5px; color: #6b8a4a; margin: 4px 0 6px; min-height: 16px; }
+  .readcard .rpage { flex: 1; overflow: auto; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.6; color: #2b2418; background: #fbf5e6; border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; transition: opacity .35s ease; }
+  .readcard .rpage.turn { opacity: 0; }
+  .readcard .rnav { display: flex; gap: 8px; justify-content: space-between; margin-top: 8px; }
+  .readcard .rnav button { flex: 1; border: 0; border-radius: 99px; padding: 8px 6px; background: #efe6d2; font-weight: 700; font-size: 13px; cursor: pointer; color: #4a3d28; }
+  .readcard .rnav button:disabled { opacity: .4; }
+  .readcard .rnav .here { background: #6b8a4a; color: #fff; }
+  .readcard .rthought { font-size: 13px; color: #5a4d38; margin-top: 8px; font-style: italic; }
   .braincard { position: relative; background: radial-gradient(circle at 50% 30%, #1d2b4a, #0e1424 75%); color: #e7eefc; border-radius: 18px; padding: 14px 14px 12px; width: 100%; max-width: 440px; max-height: 92vh; overflow: auto; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
   .braincard .x { position: absolute; right: 10px; top: 6px; border: 0; background: none; font-size: 22px; cursor: pointer; color: #9fb0cf; }
   .braincard .bhead { font-weight: 800; font-size: 17px; }
@@ -369,6 +382,7 @@
     <div class="controls">
       <button class="fab" id="soundBtn" type="button" aria-pressed="false" title="Sound: birds, music and Pino">🔇</button>
       <button class="fab" id="treatBtn" type="button" title="Give Pino a quick treat">🍪 🌱2</button>
+      <button class="fab" id="readBtn" type="button" title="Read along with Pino" hidden>📖 Read</button>
       <button class="fab" id="brainBtn" type="button" title="See inside Pino's brain">🧠</button>
       <button class="fab" id="followBtn" type="button" aria-pressed="false">🎥 Follow</button>
     </div>
@@ -404,6 +418,14 @@
     <div class="lhead">🎨 Watching Pino draw</div><div class="ltitle" id="liveTitle"></div>
     <div class="liveart"><div id="liveArt"></div><span class="livepen" id="livePen" hidden>✏️</span></div>
     <div class="livebar"><i id="liveBar"></i></div><div class="livestatus" id="liveStatus"></div><div class="liveidea" id="liveIdea"></div>
+  </div></div>
+  <div class="livewrap" id="readBox" hidden><div class="readcard">
+    <button type="button" class="x" id="readClose">×</button>
+    <div class="rhead" id="readHead"></div>
+    <div class="rstatus" id="readStatus"></div>
+    <div class="rpage" id="readPage"></div>
+    <div class="rnav"><button type="button" id="readPrev">‹ Back</button><button type="button" id="readHere" class="here">🥝 Pino's page</button><button type="button" id="readNext">Next ›</button></div>
+    <div class="rthought" id="readThought"></div>
   </div></div>
   <div class="livewrap" id="brainBox" hidden><div class="braincard">
     <button type="button" class="x" id="brainClose">×</button>
@@ -3154,7 +3176,7 @@ function render(s) {
   if (world) { world.setOwned(s.owned || []); world.setGallery(s.galleryWall || []); world.setWalls(s.walls); world.setMore(s.more, s.owned || []); world.setLayouts(s.furniture); }
   renderWeather(s);
   renderMuseum(s);
-  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); world.setCamp(s.camp || null); world.setXmas(s.xmas || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
+  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); syncReader(s); world.setCamp(s.camp || null); world.setXmas(s.xmas || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
   checkLetters(s);
   renderBoost(s);
   renderDreams(s);
@@ -3391,6 +3413,46 @@ setInterval(() => {
   const z = latest && /^(sleep|take a nap)/.test(latest.doing || "");
   $("talkText").placeholder = z ? "💤 Pino's asleep. Leave a message by his bed…" : "Say something to Pino…";
 }, 2000);
+
+// ---- read along: the very page he's reading, fetched from his library (each book once, then kept)
+const bookCache = new Map();
+const loadBook = (slug) => { if (!bookCache.has(slug)) bookCache.set(slug, fetch(`/books/${slug}.json`).then((r) => r.json()).catch(() => { bookCache.delete(slug); return null; })); return bookCache.get(slug); };
+const reader = { slug: null, page: 0, follow: true, shownKey: "" };
+async function showReadPage() {
+  const s = latest, r = s?.reading;
+  if (!reader.slug) return;
+  const book = await loadBook(reader.slug); if (!book) { $("readPage").textContent = "Couldn't open the book just now."; return; }
+  const n = book.pages.length; reader.page = Math.max(1, Math.min(n, reader.page));
+  const his = r && r.slug === reader.slug ? r.page : null;
+  $("readHead").replaceChildren(document.createTextNode(book.title), el("small", null, `by ${book.author} (${book.year})`));
+  const name = s?.name || "Pino";
+  $("readStatus").textContent = his == null ? `${name} has put this book down for now.` : reader.page === his ? `📖 ${name} is reading this page right now (page ${his} of ${n})` : `Page ${reader.page} of ${n} · ${name} is on page ${his}`;
+  const key = `${reader.slug}:${reader.page}`;
+  if (key !== reader.shownKey) {
+    const pg = $("readPage"), first = !reader.shownKey;
+    reader.shownKey = key;
+    const put = () => { pg.textContent = book.pages[reader.page - 1]; pg.scrollTop = 0; pg.classList.remove("turn"); };
+    if (first) put(); else { pg.classList.add("turn"); setTimeout(put, 300); }
+  }
+  $("readPrev").disabled = reader.page <= 1; $("readNext").disabled = reader.page >= n;
+  $("readHere").hidden = his == null || reader.page === his;
+  // what he thought about this page (once he's read it)
+  const said = [...(s?.readingLog || [])].reverse().find((x) => x.slug === reader.slug && x.page === reader.page);
+  $("readThought").textContent = said ? `💭 ${name} thought: “${said.reaction}”` : his === reader.page ? `💭 ${name}'s thoughts on this page will show here when he turns it.` : "";
+}
+function syncReader(s) {
+  const r = s?.reading;
+  $("readBtn").hidden = !r;
+  if ($("readBox").hidden) return;
+  if (reader.follow && r) { reader.slug = r.slug; reader.page = r.page; }   // turn the page with him
+  showReadPage();
+}
+$("readBtn").addEventListener("click", () => { const r = latest?.reading; if (!r) return; Object.assign(reader, { slug: r.slug, page: r.page, follow: true, shownKey: "" }); $("readBox").hidden = false; showReadPage(); });
+$("readPrev").addEventListener("click", () => { reader.page -= 1; reader.follow = false; showReadPage(); });
+$("readNext").addEventListener("click", () => { reader.page += 1; reader.follow = reader.page === latest?.reading?.page; showReadPage(); });
+$("readHere").addEventListener("click", () => { const r = latest?.reading; if (r) Object.assign(reader, { slug: r.slug, page: r.page, follow: true }); showReadPage(); });
+$("readClose").addEventListener("click", () => ($("readBox").hidden = true));
+$("readBox").addEventListener("click", (e) => { if (e.target === $("readBox")) $("readBox").hidden = true; });
 
 // ---- the brain scan: each region lights up for what his brain really did in his last moment
 const BRAIN = [

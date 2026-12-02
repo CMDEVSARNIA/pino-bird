@@ -1241,6 +1241,8 @@ export function publicView(s: State, unread: number, now: number, chats: { at: n
     memories: s.memories.slice(-40), journal: s.journal.slice(-30),
     drawings: s.drawings.slice(-40), conversations: s.conversations.slice(-30),
     gaveAway: (s.gaveAway ?? []).slice(-20),
+    // the page he's reading right now (so visitors can read along)
+    reading: s.lastRead && BOOKS[s.lastRead.slug] ? { slug: s.lastRead.slug, page: s.lastRead.page, of: BOOKS[s.lastRead.slug].pages.length, title: BOOKS[s.lastRead.slug].title, author: BOOKS[s.lastRead.slug].author } : null,
     books: Object.values(BOOKS).filter((b) => hasBook(s, b.slug)).map((b) => ({ slug: b.slug, title: b.title, author: b.author, year: b.year, pages: b.pages.length, read: s.books[b.slug] ?? 0 })),
     readingLog: s.readingLog.slice(-40),
     wants: s.wants, pastWants: s.pastWants.slice(-15),
