@@ -14,6 +14,8 @@ import { newRiver, updateIce } from "../lib/river.mts";
 import { bondLabel, missesThem } from "../lib/life.mts";
 import { deletePhoto, savePhoto } from "../lib/store.mts";
 import { fromB64 } from "../lib/b64.mts";
+import { backfillVisitTimes } from "../lib/store.mts";
+import { expectedSoon, usualLine } from "../lib/life.mts";
 import { acquireLock, deleteKeys, loadDue, loadEyes, rebuildBonds, saveView, deleteNote, getBoost, listEvents, listNotes, loadState, peopleIndex, releaseLock, saveState, updatePerson } from "../lib/store.mts";
 
 // Pino's heartbeat. Netlify wakes this every minute (its shortest schedule).
@@ -161,6 +163,11 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
       } catch (e) { console.log("Look-up failed:", (e as Error).message); }
     }
   }
+  // once: learn when his friends usually come by, from the chats they've already had with him
+  if (!s.visitsLearned) {
+    try { const n = await backfillVisitTimes(); s.visitsLearned = true; console.log(`Pino learned the visiting routines of ${n} friends.`); }
+    catch (e) { console.log("Couldn't learn visiting routines yet:", (e as Error).message); }
+  }
   // once: friendship levels for the people he already knows
   if (!s.bondsBuilt) {
     try { await rebuildBonds(); s.bondsBuilt = true; } catch (e) { console.log("Couldn't work out friendships yet:", (e as Error).message); }
@@ -257,6 +264,9 @@ Then reply with ONLY a JSON object, no other text: {"question": "the question he
 
     const notes = await listNotes();
     const pals = await palsFor(now);
+    // being alone isn't the same as being forgotten: a note waiting, or a friend who usually comes by about now
+    s.noteWaiting = notes.length ? (notes[0].text.match(/^\(from ([^)]+)\)/)?.[1] ?? "someone") : null;
+    try { s.expected = expectedSoon(Object.values(await peopleIndex()), now); } catch { s.expected = null; }
     // his eyes: a fresh picture of where he is, drawn by a friend's phone (if anyone's watching). Also what his camera can photograph
     const eyes = await loadEyes();
     const eyesFresh = !!eyes && now - eyes.meta.at < EYES_FRESH_MS && eyes.meta.place === s.place;
@@ -368,7 +378,8 @@ async function friendsSummary(now: number) {
         const when = mins < 10 ? "here just now" : mins < 120 ? `${mins} min ago` : mins < 2880 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
         const miss = missesThem(p.bond ?? 0, p.lastSeen, now) ? " - you miss them" : "";
         const likes = p.topics?.length ? `; likes talking about ${p.topics.join(", ")}` : "";
-        return `- ${p.name || "a visitor whose name you don't know"} (${bondLabel(p.bond ?? 0)}; visited ${p.visits}x, last ${when}${miss}${likes})${p.note ? `: ${p.note}` : ""}`;
+        const routine = usualLine(p.usual);
+        return `- ${p.name || "a visitor whose name you don't know"} (${bondLabel(p.bond ?? 0)}; visited ${p.visits}x, last ${when}${miss}${routine ? `; ${routine}` : ""}${likes})${p.note ? `: ${p.note}` : ""}`;
       }).join("\n");
   } catch { return ""; }
 }

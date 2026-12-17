@@ -280,6 +280,96 @@
   "holiday": ""
  },
  {
+  "slug": "land-of-oz",
+  "title": "The Marvelous Land of Oz",
+  "author": "L. Frank Baum",
+  "year": 1904,
+  "pages": 198,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "ozma-of-oz",
+  "title": "Ozma of Oz",
+  "author": "L. Frank Baum",
+  "year": 1907,
+  "pages": 182,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "dorothy-and-wizard",
+  "title": "Dorothy and the Wizard in Oz",
+  "author": "L. Frank Baum",
+  "year": 1908,
+  "pages": 195,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "road-to-oz",
+  "title": "The Road to Oz",
+  "author": "L. Frank Baum",
+  "year": 1909,
+  "pages": 189,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "emerald-city-of-oz",
+  "title": "The Emerald City of Oz",
+  "author": "L. Frank Baum",
+  "year": 1910,
+  "pages": 253,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "patchwork-girl-of-oz",
+  "title": "The Patchwork Girl of Oz",
+  "author": "L. Frank Baum",
+  "year": 1913,
+  "pages": 270,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "book-of-dragons",
+  "title": "The Book of Dragons",
+  "author": "E. Nesbit",
+  "year": 1900,
+  "pages": 197,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "enchanted-castle",
+  "title": "The Enchanted Castle",
+  "author": "E. Nesbit",
+  "year": 1907,
+  "pages": 330,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
+  "slug": "princess-and-curdie",
+  "title": "The Princess and Curdie",
+  "author": "George MacDonald",
+  "year": 1883,
+  "pages": 284,
+  "gift": true,
+  "art": false,
+  "holiday": ""
+ },
+ {
   "slug": "blackboard-drawing",
   "title": "Blackboard Drawing",
   "author": "Frederick Whitney",

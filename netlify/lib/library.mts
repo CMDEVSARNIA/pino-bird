@@ -32,6 +32,16 @@ import west_wind_when from "../../public/books/west-wind-when.json" with { type:
 import burgess_bird_book from "../../public/books/burgess-bird-book.json" with { type: "json" };
 import burgess_animal_book from "../../public/books/burgess-animal-book.json" with { type: "json" };
 import pollyanna from "../../public/books/pollyanna.json" with { type: "json" };
+// more magical journeys, like The Wizard of Oz
+import land_of_oz from "../../public/books/land-of-oz.json" with { type: "json" };
+import ozma_of_oz from "../../public/books/ozma-of-oz.json" with { type: "json" };
+import dorothy_and_wizard from "../../public/books/dorothy-and-wizard.json" with { type: "json" };
+import road_to_oz from "../../public/books/road-to-oz.json" with { type: "json" };
+import emerald_city_of_oz from "../../public/books/emerald-city-of-oz.json" with { type: "json" };
+import patchwork_girl_of_oz from "../../public/books/patchwork-girl-of-oz.json" with { type: "json" };
+import book_of_dragons from "../../public/books/book-of-dragons.json" with { type: "json" };
+import enchanted_castle from "../../public/books/enchanted-castle.json" with { type: "json" };
+import princess_and_curdie from "../../public/books/princess-and-curdie.json" with { type: "json" };
 import blackboard_drawing from "../../public/books/blackboard-drawing.json" with { type: "json" };
 import elements_of_drawing from "../../public/books/elements-of-drawing.json" with { type: "json" };
 import practice_of_drawing from "../../public/books/practice-of-drawing.json" with { type: "json" };
@@ -79,6 +89,15 @@ export const BOOKS: Record<string, Book> = {
   "burgess-bird-book": { ...(burgess_bird_book as Raw), gift: true, art: false, holiday: "" },
   "burgess-animal-book": { ...(burgess_animal_book as Raw), gift: true, art: false, holiday: "" },
   "pollyanna": { ...(pollyanna as Raw), gift: true, art: false, holiday: "" },
+  "land-of-oz": { ...(land_of_oz as Raw), gift: true, art: false, holiday: "" },
+  "ozma-of-oz": { ...(ozma_of_oz as Raw), gift: true, art: false, holiday: "" },
+  "dorothy-and-wizard": { ...(dorothy_and_wizard as Raw), gift: true, art: false, holiday: "" },
+  "road-to-oz": { ...(road_to_oz as Raw), gift: true, art: false, holiday: "" },
+  "emerald-city-of-oz": { ...(emerald_city_of_oz as Raw), gift: true, art: false, holiday: "" },
+  "patchwork-girl-of-oz": { ...(patchwork_girl_of_oz as Raw), gift: true, art: false, holiday: "" },
+  "book-of-dragons": { ...(book_of_dragons as Raw), gift: true, art: false, holiday: "" },
+  "enchanted-castle": { ...(enchanted_castle as Raw), gift: true, art: false, holiday: "" },
+  "princess-and-curdie": { ...(princess_and_curdie as Raw), gift: true, art: false, holiday: "" },
   "blackboard-drawing": { ...(blackboard_drawing as Raw), gift: true, art: true, holiday: "" },
   "elements-of-drawing": { ...(elements_of_drawing as Raw), gift: true, art: true, holiday: "" },
   "practice-of-drawing": { ...(practice_of_drawing as Raw), gift: true, art: true, holiday: "" },

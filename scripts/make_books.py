@@ -41,6 +41,16 @@ GIFT_BOOKS = [
     (3074, "burgess-bird-book", "The Burgess Bird Book for Children", "Thornton W. Burgess", 1919),
     (2441, "burgess-animal-book", "The Burgess Animal Book for Children", "Thornton W. Burgess", 1920),
     (1450, "pollyanna", "Pollyanna", "Eleanor H. Porter", 1913),
+    # more magical journeys, for readers who loved The Wizard of Oz
+    (54, "land-of-oz", "The Marvelous Land of Oz", "L. Frank Baum", 1904),
+    (486, "ozma-of-oz", "Ozma of Oz", "L. Frank Baum", 1907),
+    (420, "dorothy-and-wizard", "Dorothy and the Wizard in Oz", "L. Frank Baum", 1908),
+    (485, "road-to-oz", "The Road to Oz", "L. Frank Baum", 1909),
+    (517, "emerald-city-of-oz", "The Emerald City of Oz", "L. Frank Baum", 1910),
+    (955, "patchwork-girl-of-oz", "The Patchwork Girl of Oz", "L. Frank Baum", 1913),
+    (23661, "book-of-dragons", "The Book of Dragons", "E. Nesbit", 1900),
+    (3536, "enchanted-castle", "The Enchanted Castle", "E. Nesbit", 1907),
+    (709, "princess-and-curdie", "The Princess and Curdie", "George MacDonald", 1883),
 ]
 # Art instruction books visitors can give him: he learns to draw from them
 ART_BOOKS = [
@@ -95,6 +105,15 @@ OPENING = {  # where each story really begins (skips contents pages and front ma
     "burgess-bird-book": "Lipperty-lipperty-lip scampered Peter Rabbit behind the tumble-down",
     "burgess-animal-book": "As sure as you're alive now, Peter Rabbit, some day I will catch",
     "pollyanna": "Miss Polly Harrington entered her kitchen a little hurriedly",
+    "land-of-oz": "In the Country of the Gillikins, which is at the North of the Land of Oz",
+    "ozma-of-oz": "The wind blew hard and joggled the water of the ocean",
+    "dorothy-and-wizard": "The train from 'Frisco was very late",
+    "road-to-oz": "can you tell me the road to",
+    "emerald-city-of-oz": "The Nome King was in an angry mood",
+    "patchwork-girl-of-oz": "Where's the butter, Unc Nunkie?",
+    "book-of-dragons": "He happened to be building a Palace when the news came",
+    "enchanted-castle": "There were three of them",
+    "princess-and-curdie": "Curdie was the son of Peter the miner",
     "blackboard-drawing": "Upon entering a schoolroom the teacher finds the blackboards bare",
     "elements-of-drawing": "It may perhaps be thought, that in prefacing a manual of drawing",
     "practice-of-drawing": "Permit me in the first place to anticipate the disappointment",
@@ -152,6 +171,9 @@ for gid, slug, title, author, year in BOOKS + GIFT_BOOKS + ART_BOOKS + [b[:5] fo
         if end is not None: paras = paras[:end + 1]
     if slug == "velveteen-rabbit" and paras[0].startswith("HERE was"):  # restore the drop-cap letter
         paras[0] = "There was" + paras[0][len("HERE was"):]
+    # drop a digitiser's "Transcriber's Note" (typo lists etc.) tacked onto the end of the story
+    for i in range(len(paras) - 1, max(0, len(paras) - 40), -1):
+        if re.match(r"(?i)\W*(transcriber'?s'? notes?|obvious (punctuation|typographical) errors)", paras[i]): paras = paras[:i]; break
     paras = [p.replace("Honest Injun", "Honest") for p in paras]   # one dated phrase in Pollyanna, softened for the kids reading along
     pages = paginate(paras)
     (OUT / f"{slug}.json").write_text(json.dumps({"slug": slug, "title": title, "author": author, "year": year, "pages": pages}, ensure_ascii=False))

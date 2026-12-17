@@ -1,7 +1,7 @@
 import { getStore } from "@netlify/blobs";
-import { bondOf, topTopics } from "./life.mts";
+import { bondOf, topTopics, usualTimes, type Usual } from "./life.mts";
 import { toB64 } from "./b64.mts";
-export type IndexEntry = { name: string; lastSeen: number; note: string; visits: number; viewing?: string; bond?: number; topics?: string[] };
+export type IndexEntry = { name: string; lastSeen: number; note: string; visits: number; viewing?: string; bond?: number; topics?: string[]; usual?: Usual };
 import { newState, START_SEEDS, type Note, type Person, type State } from "./pino.mts";
 
 // Site-wide store. Only the scheduled "tick" function writes "state".
@@ -138,7 +138,7 @@ async function indexPerson(p: Person) {
     const cur = await store().getWithMetadata("people-index", { type: "json" });
     const idx = ((cur?.data as Record<string, IndexEntry> | undefined) ?? {});
     idx[k] = { name: p.name, lastSeen: p.lastSeen, note: p.facts.at(-1) ?? (p.gave.length ? `gave me ${p.gave.at(-1)}` : ""), visits: p.visits, viewing: p.viewing,
-      bond: bondOf(p), topics: topTopics(p.topics) };
+      bond: bondOf(p), topics: topTopics(p.topics), usual: usualTimes(p.visitTimes, Date.now()) };
     const r = attempt === 5 ? await store().setJSON("people-index", idx)
       : cur?.etag ? await store().setJSON("people-index", idx, { onlyIfMatch: cur.etag }) : await store().setJSON("people-index", idx, { onlyIfNew: true });
     if (attempt === 5 || r.modified) return;
@@ -176,7 +176,7 @@ export async function meet(who: Who | null, change: (p: Person) => void) {
     const cur = await store().getWithMetadata(key, { type: "json" });
     const p: Person = (cur?.data as Person | undefined) ?? { id: who.id, name: "", firstMet: now, lastSeen: 0, visits: 0, chats: 0, facts: [], gave: [], pets: 0, seeds: START_SEEDS };
     if (who.name && who.name !== p.name) p.name = who.name;
-    if (now - p.lastSeen > 30 * 60_000) p.visits += 1; // a new visit after 30 quiet minutes
+    if (now - p.lastSeen > 30 * 60_000) { p.visits += 1; p.visitTimes = [...(p.visitTimes ?? []), now].slice(-40); } // a new visit after 30 quiet minutes (and when it was)
     p.lastSeen = now;
     change(p);
     const last = attempt >= 5;
@@ -185,6 +185,21 @@ export async function meet(who: Who | null, change: (p: Person) => void) {
     if (last || r.modified) { await indexPerson(p); return p; }
     await new Promise((res) => setTimeout(res, 60 + Math.random() * 120));
   }
+}
+
+// Once: learn when people usually visit from the chats they've already had with him
+export async function backfillVisitTimes() {
+  const chats = await readMany<Chat>(await listKeys("chats"));
+  const by: Record<string, number[]> = {};
+  for (const c of chats) if (c.who) (by[c.who] ??= []).push(c.at);
+  for (const [id, times] of Object.entries(by)) {
+    const p = await updatePerson(id, (q) => {
+      const all = [...(q.visitTimes ?? []), ...times].sort((a, b) => a - b);
+      q.visitTimes = all.filter((t, i) => i === 0 || t - all[i - 1] > 30 * 60_000).slice(-40);   // one per visit
+    });
+    if (p) await indexPerson(p);
+  }
+  return Object.keys(by).length;
 }
 
 // Once: work out friendship levels for everyone he already knew (the index didn't have them before)

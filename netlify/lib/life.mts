@@ -12,13 +12,19 @@ export const MOODS: Record<string, { emoji: string; word: string; joyDrift: numb
   content: { emoji: "🙂", word: "content", joyDrift: 0 },
   sleepy: { emoji: "🥱", word: "sleepy", joyDrift: -0.2 },
   grumpy: { emoji: "😤", word: "grumpy", joyDrift: -0.4 },
+  hopeful: { emoji: "🌤️", word: "looking forward", joyDrift: 0.2 },
+  missing: { emoji: "💭", word: "missing his friends", joyDrift: -0.15 },
   lonely: { emoji: "🥺", word: "lonely", joyDrift: -0.5 },
 };
 export type MoodCtx = {
   now: number; night: boolean; outdoors: boolean; wetOut: boolean; umbrella: boolean; sunnyOut: boolean; coldOrDark: boolean;
   energy: number; joy: number; company: boolean; lastCompany: number; arrived: string[]; giftJustNow: string | null;
   proudOf: string | null; curiousNow: boolean; recentWetOutside: number;
+  // being alone, but not stuck in it: a comforting thing he did himself, a note waiting, a note he just read, a friend due soon
+  comfort?: { at: number; what: string } | null; noteWaiting?: string | null; readNote?: string | null;
+  expected?: { name: string; when: string; mins: number } | null;
 };
+const SOFTENERS = new Set(["delighted", "proud", "hopeful", "missing"]);   // moods that can lift loneliness without a visitor
 const LINGER = 45 * 60_000;
 // Works out his mood. A strong mood lingers for a while instead of flipping every moment.
 export function nextMood(cur: Mood | undefined, c: MoodCtx): Mood {
@@ -26,9 +32,17 @@ export function nextMood(cur: Mood | undefined, c: MoodCtx): Mood {
   const pick = (): [string, string] => {
     if (c.proudOf) return ["proud", c.proudOf];
     if (c.giftJustNow) return ["delighted", `someone just gave you ${c.giftJustNow}`];
+    if (c.readNote) return ["delighted", `you just read a note ${c.readNote === "someone" ? "someone" : c.readNote} left for you`];
     if (c.arrived.length) return ["delighted", `${c.arrived.join(" and ")} just came to see you`];
     if (c.wetOut && !c.umbrella && c.recentWetOutside >= 2) return ["grumpy", "your feathers are soggy from being out in the wet"];
-    if (!c.company && !c.night && hoursAlone >= 6) return ["lonely", `nobody has come by in about ${Math.round(hoursAlone)} hours`];
+    if (!c.company && !c.night && hoursAlone >= 6) {
+      const h = Math.round(hoursAlone);
+      // he knows his friends' routines: an empty afternoon is just waiting when someone's usually due
+      if (c.expected) return ["hopeful", `${c.expected.name} usually comes by ${c.expected.when}${c.expected.mins > 0 ? "" : " - any minute now"}`];
+      if (c.noteWaiting) return ["missing", `nobody's been by for about ${h} hours, but there's a note waiting for you from ${c.noteWaiting}`];
+      if (c.comfort && c.now - c.comfort.at < 2 * 3_600_000) return ["missing", `nobody's been by for about ${h} hours, but ${c.comfort.what} helped`];
+      return ["lonely", `nobody has come by in about ${h} hours`];
+    }
     if (c.energy < 22) return ["sleepy", "you're running low on energy"];
     if (c.sunnyOut) return ["cheerful", "it's a bright, sunny day out"];
     if (c.curiousNow) return ["curious", "you've got questions buzzing in your head"];
@@ -40,7 +54,7 @@ export function nextMood(cur: Mood | undefined, c: MoodCtx): Mood {
   if (!cur) return { id, why, since: c.now };
   if (id === cur.id) return { ...cur, why };
   // loneliness only lifts when someone comes; other strong moods linger before fading to "content"
-  if (cur.id === "lonely" && !c.company && !c.arrived.length && !c.giftJustNow) return cur;
+  if (cur.id === "lonely" && !c.company && !c.arrived.length && !c.giftJustNow && !SOFTENERS.has(id)) return cur;
   if (id === "content" && cur.id !== "content" && c.now - cur.since < LINGER) return cur;
   return { id, why, since: c.now };
 }
@@ -50,6 +64,49 @@ export const moodLine = (m: Mood | undefined, now: number) => {
   return `Your mood: ${MOODS[m.id]?.word ?? m.id} (${m.why})${mins >= 20 ? ` - you've felt this way for ${mins >= 90 ? `about ${Math.round(mins / 60)} hours` : `${mins} minutes`}` : ""}. ` +
     "Moods linger and colour how you see things. You can lift a low mood by doing something you love, or just let it be.";
 };
+
+// ---------------------------------------------------------------- visiting patterns
+// When each friend usually comes by, learned from their real visits (Toronto time; weekdays and weekends apart)
+const TZ = "America/Toronto";
+export function torontoClock(t: number) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date(t)).map((p) => [p.type, p.value]));
+  return { hour: Number(parts.hour) + Number(parts.minute) / 60, weekend: parts.weekday === "Sat" || parts.weekday === "Sun" };
+}
+export type Usual = { wd?: number; we?: number };   // usual hour (e.g. 16.5 = 4:30 pm) on weekdays / weekends
+export function usualTimes(visitTimes: number[] | undefined, now: number): Usual | undefined {
+  const recent = (visitTimes ?? []).filter((t) => now - t < 30 * 86_400_000);
+  const out: Usual = {};
+  for (const we of [false, true]) {
+    const hours = recent.map(torontoClock).filter((c) => c.weekend === we).map((c) => c.hour);
+    if (hours.length < 3) continue;
+    let best = -1, bestN = 0;
+    for (let c = 0; c < 24; c += 0.5) {
+      const n = hours.filter((h) => Math.min(Math.abs(h - c), 24 - Math.abs(h - c)) <= 1).length;
+      if (n > bestN) { bestN = n; best = c; }
+    }
+    if (bestN >= 3 && bestN >= hours.length * 0.4) out[we ? "we" : "wd"] = best;
+  }
+  return out.wd === undefined && out.we === undefined ? undefined : out;
+}
+export const clockWords = (h: number) => { const hh = Math.floor(h) % 24, m = Math.round((h - Math.floor(h)) * 60); return `${hh % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${hh < 12 ? "am" : "pm"}`; };
+export function usualLine(u: Usual | undefined) {
+  if (!u) return "";
+  const bits = [u.wd !== undefined ? `around ${clockWords(u.wd)} on weekdays` : "", u.we !== undefined ? `around ${clockWords(u.we)} on weekends` : ""].filter(Boolean);
+  return bits.length ? `usually visits ${bits.join(" and ")}` : "";
+}
+// a friend who usually comes by about now (from an hour early to an hour late) and hasn't been yet
+export function expectedSoon(people: { name: string; lastSeen: number; bond?: number; usual?: Usual }[], now: number) {
+  const { hour, weekend } = torontoClock(now);
+  let best: { name: string; when: string; mins: number } | null = null;
+  for (const p of people) {
+    const at = weekend ? p.usual?.we : p.usual?.wd;
+    if (at === undefined || !p.name || (p.bond ?? 0) < 6 || now - p.lastSeen < 3 * 3_600_000) continue;
+    let mins = Math.round((at - hour) * 60); if (mins < -720) mins += 1440; if (mins > 720) mins -= 1440;
+    if (mins > 120 || mins < -60) continue;
+    if (!best || Math.abs(mins) < Math.abs(best.mins)) best = { name: p.name, when: `around ${clockWords(at)}`, mins };
+  }
+  return best;
+}
 
 // ---------------------------------------------------------------- friendships
 export type Bondish = { visits: number; chats: number; pets: number; gave: string[] };

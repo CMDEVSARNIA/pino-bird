@@ -179,6 +179,10 @@ export type State = {
   mood?: Mood;                                   // how he feels overall - it lingers
   moodLog?: { t: string; id: string; why: string }[];
   lastCompany?: number;                          // last time anyone was watching or visiting
+  comfort?: { at: number; what: string };        // the last comforting thing he did for himself (eases loneliness)
+  noteWaiting?: string | null;                   // someone left a note he hasn't read yet (set each moment by the heartbeat)
+  expected?: { name: string; when: string; mins: number } | null;   // a friend who usually comes by about now
+  visitsLearned?: boolean;                       // once: learned visiting routines from past chats
   giftJustNow?: string | null;                   // a gift that just arrived (lifts his mood)
   goals?: Goal[];                                // long projects he set himself in reflection
   habits?: Habit[];                              // routines he's made for himself
@@ -961,6 +965,18 @@ export function applyChoice(
 
   // the passage of time: needs drain by real minutes passed, not by decisions made
   const night = isNight(now);
+  // comforting himself: things that make him feel close to his friends ease loneliness (a visit still matters most)
+  {
+    const fishName = s.fish?.name ?? "your fish";
+    const COMFORTS: [RegExp, string][] = [
+      [/letter to ([A-Z][\w' -]{0,20}?)(?:\s|$|[,.!-])/, "writing to $1"], [/write a letter|letter to/, "writing a letter to a friend"],
+      [/\bPip\b|teddy|cuddle/, "a cuddle with Pip"], [/postcard/, "reading the postcards your friends sent"],
+      [/my fish|the fish\b|aquarium/, `time with ${fishName}`], [/harmonica|music box|gramophone|sing /, "a bit of music"],
+      [/photos on my camera|photo album/, "looking through your photos"], [/journal/, "writing in your journal"],
+      [/Christmas tree|twinkly lights/, "sitting by the Christmas tree"],
+    ];
+    for (const [re, what] of COMFORTS) { const m = action.match(re); if (m) { s.comfort = { at: now, what: what.replace("$1", m[1] ?? "") }; break; } }
+  }
   // mood: works out from what's going on, and lingers
   {
     const outdoors = OUTDOORS.has(s.place), w = s.weather;
@@ -976,6 +992,8 @@ export function applyChoice(
       proudOf: s.justFinished ? `you achieved your goal: ${s.justFinished}` : s.justLeveled ? `you just got better at ${(SKILL_NAMES[s.justLeveled.skill] ?? "something").toLowerCase()}` : null,
       curiousNow: !!s.justLookedUp || (here === "library" && (s.curious?.length ?? 0) > 0 && /computer|online/.test(action)),
       recentWetOutside: [here, ...s.memories.slice(-2).map((m) => m.place)].filter((pl) => OUTDOORS.has(pl)).length,
+      comfort: s.comfort ?? null, noteWaiting: s.noteWaiting ?? null, expected: s.expected ?? null,
+      readNote: opt.type === "reply" ? (answeredNote?.text.match(/^\(from ([^)]+)\)/)?.[1] ?? "someone") : null,
     });
     if (s.mood.id !== prev?.id) s.moodLog = [...(s.moodLog ?? []), { t, id: s.mood.id, why: s.mood.why }].slice(-40);
     s.giftJustNow = null; s.justFinished = null;
@@ -1151,6 +1169,7 @@ export function applyVisits(s: State, visits: Visit[], now: number) {
 
 export type Person = {
   id: string; name: string; firstMet: number; lastSeen: number; visits: number; chats: number;
+  visitTimes?: number[];                                            // when each recent visit started (to learn their routine)
   facts: string[]; gave: string[]; pets: number;
   seeds?: number;                                                   // spectator currency 🌱
   earned?: { day: string; watch: number; chat: number; pet: number }; // today's earnings, for daily caps
