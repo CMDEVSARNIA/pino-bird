@@ -9,6 +9,7 @@ import { birdsAtFeeder, cocoaWeather, doMore, harmonicaSkill, moreActivities, mo
 import { SONG_BY_ID, nextSong, randomSong, silence, songsOwned, type Music } from "./music.mts";
 import { recall, recallKnowledge } from "./memory.mts";
 import { doRiver, newRiver, riverActivities, riverFrozen, riverLine, riverView, type River } from "./river.mts";
+import { doKeepsake, keepPresent, keepsakeActivities, keepsakeLine, keepsakesFrom, type Keepsakes } from "./christmas.mts";
 import { addPresent, canBuyPresents, doXmas, xmasActivities, xmasFor, xmasLine, xmasView, type Xmas } from "./christmas.mts";
 import { campActivities, campLine, campView, doCamp, leaveCamp, newCamp, type Camp } from "./camp.mts";
 import { doFish, FISH_GIFT, fishActivities, fishLines, fishView, newFish, type Fish } from "./fish.mts";
@@ -190,7 +191,8 @@ export type State = {
   justHabit?: { formed?: string; kept?: string } | null;
   promises?: { what: string; to: string; at: number }[]; // things he told friends he'd do
   keptPromise?: string | null;
-  xmas?: Xmas;                                   // Christmas: his tree, the ornaments, presents under the tree
+  xmas?: Xmas;
+  keepsakes?: Keepsakes;                         // the Christmas presents he's unwrapped: real things in his house, all year                                   // Christmas: his tree, the ornaments, presents under the tree
   photos?: Photo[];                              // his photo album (digital camera)
   canPhoto?: boolean;                            // a friend's phone is showing him where he is right now (so a photo can be taken)
   photoPending?: number;                         // he just pressed the shutter
@@ -356,6 +358,7 @@ export function activitiesAt(s: State, place: string): Record<string, Effects> {
   Object.assign(acts, moreActivities(s.more ?? {}, place, s.gifts?.received ?? [], w, isNight(Date.now()) || s.weather?.day === false, Date.now()));
   Object.assign(acts, fishActivities(s.fish, place, Date.now()));
   if (place === "house") Object.assign(acts, xmasActivities(s.xmas ? xmasFor(s.xmas, Date.now()) : undefined, Date.now()));
+  Object.assign(acts, keepsakeActivities(keepsakesFrom(s.keepsakes, s.xmas), place, s.weather?.temp, Date.now()));
   // his digital camera: a photo needs a friend's phone showing him the town right now
   if ((s.gifts?.received ?? []).includes("thing-camera")) {
     if (s.canPhoto) acts["take a photo with my camera"] = { joy: 8 };
@@ -535,6 +538,7 @@ export function townDescription(s: State) {
     ...moreLines(s.more ?? {}, s.gifts?.received ?? [], s.weather, isNight(Date.now()) || s.weather?.day === false, Date.now()).map((l) => `- ${l}`),
     ...(s.fish ? [`- ${fishLines(s.fish, Date.now())}`] : []),
     ...(xmasLine(s.xmas, Date.now()) ? [`- ${xmasLine(s.xmas, Date.now())}`] : []),
+    ...(keepsakeLine(s.keepsakes) ? [`- ${keepsakeLine(s.keepsakes)}`] : []),
     ...((s.gifts?.received ?? []).includes("thing-camera") ? [`- Your digital camera: you can take a real photo of what's in front of you, but only while a friend is watching (their phone is what shows you the town)${s.canPhoto ? " - someone is watching right now" : ""}. ${s.photos?.length ? `Your album has ${s.photos.length} photo${s.photos.length === 1 ? "" : "s"}; the latest: ${s.photos.slice(-3).map((p) => `"${p.title}"`).join(", ")}.` : "You haven't taken any photos yet."}`] : []),
     `- ${riverLine(s.river, s.weather, s.gifts?.received ?? [])}`,
     `- ${campLine(s.camp, s.weather, Date.now())}`,
@@ -616,7 +620,7 @@ export function decisionPrompt(s: State, opts: Option[], notes: Note[], now: num
   const levelNow = lv ? `\nYou've practised so much that you just got better: your ${(SKILL_NAMES[lv.skill] ?? lv.skill).toLowerCase()} is now "${LEVELS[lv.level]}" (level ${lv.level} of 6). You can feel the difference.\n` : "";
   const learnedNow = s.justLearned ? `\nYou just found a constellation with your star chart. ${s.justLearned}\nLet your thought be your reaction to it.\n` : "";
   const dreamNow = s.justDreamed ? `\nYou just woke up from a dream called "${s.justDreamed.title}": ${s.justDreamed.text}\n(You may think about it, or not.)\n` : "";
-  const dressed = wearingLine(wearing(s.weather, OUTDOORS.has(s.place), s.gifts?.received ?? [], isNight(now)));
+  const dressed = wearingLine(wearing(s.weather, OUTDOORS.has(s.place), s.gifts?.received ?? [], isNight(now), now, !!s.keepsakes?.sweaterOn));
   const ex = s.lastSaw ? EXHIBIT_BY_ID[s.lastSaw] : undefined;
   const museum = ex
     ? `\nYou just looked at "${ex.name}" (${ex.by}) in the museum. The plaque says: "${ex.fact}"\nLet your thought be your honest reaction to it - what amazes, puzzles or delights you, in your own words.\n`
@@ -890,11 +894,15 @@ export function applyChoice(
     }
     const pet = doFish(s.fish, action, note, t, now);
     if (pet) { action = `${action} - ${pet.note}`; if (pet.learned) s.justLearned = pet.learned; }
+    s.keepsakes = keepsakesFrom(s.keepsakes, s.xmas);
     if (here === "house") {
       s.xmas = xmasFor(s.xmas, now);
       const xr = doXmas(s.xmas, action, now);
       if (xr) action = `${action} - ${xr.note}`;
+      if (s.xmas.justOpened) { keepPresent(s.keepsakes, s.xmas.justOpened); s.xmas.justOpened = undefined; }   // it's his now, for good
     }
+    const kr = doKeepsake(s.keepsakes, action);
+    if (kr) action = `${action} - ${kr.note}`;
     if (action === "take a photo with my camera") { s.photoPending = now; action = `${action} - lined up the shot and... click!`; }
     if (action === "look through the photos on my camera") {
       const ps = (s.photos ?? []).slice(-4);
@@ -1285,7 +1293,8 @@ export function publicView(s: State, unread: number, now: number, chats: { at: n
       stars: s.more?.stars ?? [], harmonica: harmonicaSkill(s.more?.harmonica ?? 0), sledRuns: s.more?.sledRuns ?? 0,
       birds: birdsAtFeeder(s.more?.birdCakeUntil ?? 0, now, !(isNight(now) || s.weather?.day === false)).length, cake: now < (s.more?.birdCakeUntil ?? 0),
     },
-    wearing: wearing(s.weather, OUTDOORS.has(s.place), s.gifts?.received ?? [], isNight(now)),
+    wearing: wearing(s.weather, OUTDOORS.has(s.place), s.gifts?.received ?? [], isNight(now), now, !!s.keepsakes?.sweaterOn),
+    keepsakes: s.keepsakes || s.xmas ? (({ have, gingerbread, sweaterOn }) => ({ have, gingerbread, sweaterOn }))(keepsakesFrom(s.keepsakes, s.xmas)) : null,
     tv: s.tv?.on ? programme(s.tv.channel, s, now) : null,
     tvLog: (s.tvLog ?? []).slice(-30),
     webLog: (s.webLog ?? []).slice(-30), lookingUp: !!s.pendingLookup, knows: (s.knowledge ?? []).length, curious: (s.curious ?? []).slice(0, 5),

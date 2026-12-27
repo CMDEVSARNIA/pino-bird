@@ -86,7 +86,7 @@ export const SAFE_SITES = [
   "kids.britannica.com", "kids.nationalgeographic.com", "natgeokids.com", "spaceplace.nasa.gov", "scijinks.gov",
   "dkfindout.com", "ducksters.com", "sciencekids.co.nz", "kiddle.co", "wonderopolis.org",
   // educational: encyclopedias, museums, science and nature organisations
-  "simple.wikipedia.org", "britannica.com", "khanacademy.org", "nasa.gov", "si.edu", "amnh.org", "nhm.ac.uk",
+  "simple.wikipedia.org", "khanacademy.org", "nasa.gov", "si.edu", "amnh.org", "nhm.ac.uk",
   "metmuseum.org", "allaboutbirds.org", "audubon.org", "doc.govt.nz", "teara.govt.nz", "nps.gov", "worldwildlife.org",
 ];
 export async function lookUp(system: string, user: string, maxMs = 25_000, tokens = 700) {

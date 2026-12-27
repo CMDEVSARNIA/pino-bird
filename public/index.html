@@ -1146,12 +1146,115 @@ function buildWorld() {
       add(box(0.025, s * 0.8 + 0.005, s + 0.005, rib), g, { cast: false }).position.y = s * 0.4;
       add(new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 5, 10), rib), g, { cast: false }).position.y = s * 0.8 + 0.02;
     });
-    opened.forEach((p, i) => {
+    opened.filter((p) => !WITH_MODELS.has(p.id)).forEach((p, i) => {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(p.emoji || "🎁"), transparent: true }));
       sp.scale.setScalar(0.28); sp.position.set(0.55 + (i % 3) * 0.3, 0.16, -2.55 + Math.floor(i / 3) * 0.3); xPresents.add(sp);
     });
   }
   function xmasTick(t) { if (!xTree.visible && !xmasHouse.visible) return; xTwinkles.forEach((tw) => tw.m.color.copy(tw.c).multiplyScalar(0.5 + 0.5 * (Math.sin(t * 2.4 + tw.ph) > 0 ? 1 : 0.35))); xStar.rotation.y = t * 0.6; }
+  // ---- his Christmas presents, for real: a little cabinet under the window holds his snow globe and music boxes,
+  // the reindeer sit on his bed with Pip, the pencils and gingerbread tin live on his table, and he wears the sweater
+  const KS = { have: {}, gingerbread: 0, sweaterOn: false };
+  const ksCab = new THREE.Group(); ksCab.position.set(0.24, 0, -2.74); hroom.add(ksCab); ksCab.visible = false;
+  add(box(1.05, 0.6, 0.38, M(0x9a6a44)), ksCab).position.y = 0.3;
+  add(box(1.1, 0.04, 0.42, M(0x7a5232)), ksCab).position.y = 0.62;
+  for (const x of [-0.26, 0.26]) { add(box(0.46, 0.46, 0.01, M(0x8a5c3a)), ksCab, { cast: false }).position.set(x, 0.3, 0.195); add(new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5), M(0xe2b93a, { metalness: 0.6 })), ksCab, { cast: false }).position.set(x + (x < 0 ? 0.17 : -0.17), 0.32, 0.205); }
+  const CAB_TOP = 0.64;
+  // the snow globe, with a tiny kiwi inside and snow that swirls when he shakes it
+  const globe = new THREE.Group(); globe.position.set(-0.32, CAB_TOP, 0.02); ksCab.add(globe); globe.visible = false;
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.07, 14), M(0x7a3a2a)), globe).position.y = 0.035;
+  const gGlass = add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.1 })), globe, { cast: false }); gGlass.position.y = 0.17;
+  add(new THREE.Mesh(new THREE.CircleGeometry(0.085, 14).rotateX(-Math.PI / 2), M(0xffffff)), globe, { cast: false }).position.y = 0.09;
+  add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), M(0x8b6a45)), globe, { cast: false }).position.set(0, 0.125, 0);
+  { const bk = add(new THREE.Mesh(new THREE.ConeGeometry(0.006, 0.05, 5), M(0xd9c28a)), globe, { cast: false }); bk.position.set(0, 0.125, 0.05); bk.rotation.x = 1.9; }
+  const flakes = []; for (let i = 0; i < 26; i++) { const f = add(new THREE.Mesh(new THREE.SphereGeometry(0.006, 4, 3), new THREE.MeshBasicMaterial({ color: 0xffffff })), globe, { cast: false }); f.userData.a = Math.random() * 6.3; f.userData.r = Math.random() * 0.08; f.userData.s = 0.4 + Math.random(); flakes.push(f); }
+  // the music boxes: the lid opens and a little dancer spins while Jingle Bells plays
+  const mboxes = [0.06, 0.36].map((x, i) => {
+    const mb = new THREE.Group(); mb.position.set(x, CAB_TOP, 0); mb.rotation.y = i ? -0.3 : 0.15; ksCab.add(mb); mb.visible = false;
+    add(box(0.2, 0.1, 0.14, M(i ? 0x2f6a4a : 0xb5452f)), mb).position.y = 0.05;
+    add(box(0.21, 0.012, 0.15, M(0xe2b93a, { metalness: 0.6 })), mb, { cast: false }).position.y = 0.1;
+    const lid = new THREE.Group(); lid.position.set(0, 0.1, -0.07); mb.add(lid);
+    add(box(0.2, 0.02, 0.14, M(i ? 0x2f6a4a : 0xb5452f)), lid, { cast: false }).position.set(0, 0.01, 0.07);
+    const dancer = new THREE.Group(); dancer.position.y = 0.105; mb.add(dancer);
+    add(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.05, 8), M(0xf7c6d9)), dancer, { cast: false }).position.y = 0.03;
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), M(0xf1d6b8)), dancer, { cast: false }).position.y = 0.07;
+    dancer.visible = false;
+    return { mb, lid, dancer };
+  });
+  // the reindeer plushes, on his bed beside Pip
+  const makeReindeer = () => {
+    const r = new THREE.Group(), fur = M(0x9a6a3e), lite = M(0xd9b48a);
+    const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), fur), r); b.position.y = 0.13; b.scale.set(1, 1.1, 0.9);
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), lite), r).position.set(0, 0.12, 0.05);
+    const hd = add(new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), fur), r); hd.position.set(0, 0.31, 0.02);
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: 0xe8202a, emissive: 0x7a0000 })), r).position.set(0, 0.3, 0.105);
+    for (const x of [-0.035, 0.035]) add(new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), M(0x111111)), r).position.set(x, 0.34, 0.08);
+    for (const s of [-1, 1]) {
+      const an = new THREE.Group(); an.position.set(s * 0.045, 0.38, 0); an.rotation.z = -s * 0.4; r.add(an);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.12, 5), M(0x6b4a2e)), an).position.y = 0.06;
+      const tine = add(new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.06, 5), M(0x6b4a2e)), an); tine.position.set(s * 0.02, 0.07, 0); tine.rotation.z = -s * 0.8;
+    }
+    return r;
+  };
+  const deer = [makeReindeer(), makeReindeer()];
+  const DEER_SPOTS = [V(-2.75, 0.6, -0.72), V(-2.45, 0.6, -0.5)];
+  deer.forEach((r, i) => { r.position.copy(DEER_SPOTS[i]); r.rotation.y = 0.5 - i * 0.3; r.visible = false; hroom.add(r); });
+  // on his table: a cup of coloured pencils (one per tin) and the gingerbread tin
+  const pencils = new THREE.Group(); pencils.position.set(0.32, 0.75, 0.12); tbl.add(pencils); pencils.visible = false;
+  const pencilCups = [0, 1, 2, 3].map((i) => {
+    const cup = new THREE.Group(); cup.position.set((i % 2) * 0.14, 0, Math.floor(i / 2) * -0.13); pencils.add(cup);
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 10), M([0x3a6fd3, 0xd33a3a, 0x2f8a4a, 0xe2b93a][i])), cup).position.y = 0.045;
+    [0xd33a3a, 0xe2b93a, 0x2f8a4a, 0x3a6fd3, 0x9b4ad3, 0xff8a3a].forEach((c, k) => { const p = add(new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 6), M(c)), cup, { cast: false }); p.position.set(Math.cos(k) * 0.02, 0.12, Math.sin(k) * 0.02); p.rotation.set(Math.sin(k) * 0.15, 0, Math.cos(k) * 0.15); });
+    return cup;
+  });
+  const drawingPaper = add(new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.25).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: (() => { const c = Object.assign(document.createElement("canvas"), { width: 128, height: 96 }), x = c.getContext("2d"); x.fillStyle = "#fffdf6"; x.fillRect(0, 0, 128, 96); ["#d33a3a", "#e2b93a", "#2f8a4a", "#3a6fd3", "#9b4ad3"].forEach((col, i) => { x.strokeStyle = col; x.lineWidth = 4; x.beginPath(); x.moveTo(14 + i * 4, 20 + i * 14); for (let k = 0; k < 6; k++) x.lineTo(20 + k * 18, 20 + i * 14 + (k % 2 ? 8 : -6)); x.stroke(); }); x.fillStyle = "#8b6a45"; x.beginPath(); x.arc(92, 62, 14, 0, 7); x.fill(); return new THREE.CanvasTexture(c); })() })), tbl, { cast: false });
+  drawingPaper.position.set(-0.05, 0.762, 0.05); drawingPaper.visible = false;
+  const gTin = new THREE.Group(); gTin.position.set(-0.34, 0.75, -0.08); tbl.add(gTin); gTin.visible = false;
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 16), M(0xc8343a, { metalness: 0.4, roughness: 0.4 })), gTin).position.y = 0.035;
+  const gLid = add(new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 16), M(0x2f8a4a, { metalness: 0.4, roughness: 0.4 })), gTin); gLid.position.y = 0.08;
+  // the ornaments with his name painted on: big gold baubles on his tree (Christmas time)
+  const nameBaubles = [[0.42, 0.95], [-0.3, 1.3], [0.2, 1.62], [-0.38, 0.8]].map(([x, y], i) => {
+    const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffd25a, metalness: 0.7, roughness: 0.25, emissive: 0x4a3200 })), xTree, { cast: false });
+    b.position.set(x, y, 0.42 - Math.abs(x) * 0.3 + (i % 2) * 0.05); b.visible = false; return b;
+  });
+  const WITH_MODELS = new Set(["xmas-snowglobe", "xmas-reindeer", "xmas-musicbox", "xmas-sweater", "xmas-pencils", "xmas-gingerbread", "xmas-ornament"]);
+  function setKeepsakes(k) {
+    Object.assign(KS, { have: {}, gingerbread: 0, sweaterOn: false }, k || {});
+    const n = (id) => KS.have[id] || 0;
+    globe.visible = n("xmas-snowglobe") > 0;
+    mboxes.forEach((m, i) => (m.mb.visible = n("xmas-musicbox") > i));
+    ksCab.visible = globe.visible || mboxes[0].mb.visible;
+    deer.forEach((r, i) => (r.visible = n("xmas-reindeer") > i));
+    pencils.visible = n("xmas-pencils") > 0; pencilCups.forEach((c, i) => (c.visible = n("xmas-pencils") > i));
+    gTin.visible = n("xmas-gingerbread") > 0;
+    nameBaubles.forEach((b, i) => (b.visible = n("xmas-ornament") > i));
+  }
+  function keepsakeTick(dt, t, d, walking, g) {
+    const here = !walking && state.room === "house";
+    // the snow globe: in his wings, shaken, the snow swirling; then back on the cabinet where the snow settles
+    const shaking = here && /shake my snow globe/.test(d);
+    if (shaking && globe.parent !== g) { g.add(globe); globe.position.set(0, 0.62, 0.5); globe.scale.setScalar(1.3); }
+    if (!shaking && globe.parent !== ksCab) { ksCab.add(globe); globe.position.set(-0.32, CAB_TOP, 0.02); globe.scale.setScalar(1); globe.rotation.set(0, 0, 0); }
+    if (shaking) globe.rotation.z = Math.sin(t * 9) * 0.25 * (Math.sin(t * 0.7) > 0 ? 1 : 0.2);
+    flakes.forEach((f) => {
+      const u = f.userData;
+      if (shaking) { u.a += dt * u.s * 3; u.y = 0.15 + Math.sin(t * u.s * 2 + u.r * 40) * 0.07; }
+      else u.y = Math.max(0.095, (u.y ?? 0.1) - dt * 0.012 * u.s);   // settling slowly
+      f.position.set(Math.cos(u.a) * u.r, u.y ?? 0.1, Math.sin(u.a) * u.r);
+    });
+    // the music boxes
+    const playing = here && /music box/.test(d);
+    mboxes.forEach((m) => { m.lid.rotation.x = THREE.MathUtils.lerp(m.lid.rotation.x, playing ? -1.7 : 0, Math.min(1, dt * 3)); m.dancer.visible = playing && m.lid.rotation.x < -1; m.dancer.rotation.y = t * 2.4; });
+    // a reindeer, cuddled close
+    const cuddling = here && /cuddle my (two )?reindeer/.test(d);
+    if (cuddling && deer[0].parent !== g) { g.add(deer[0]); deer[0].position.set(-0.12, 0.12, 0.5); deer[0].scale.setScalar(0.85); }
+    if (!cuddling && deer[0].parent !== hroom) { hroom.add(deer[0]); deer[0].position.copy(DEER_SPOTS[0]); deer[0].scale.setScalar(1); deer[0].rotation.set(0, 0.5, 0); }
+    if (cuddling) deer[0].rotation.set(0, -0.3, Math.sin(t * 2) * 0.15);
+    // colouring, and the gingerbread tin
+    drawingPaper.visible = here && /coloured pencils/.test(d);
+    gLid.position.set(here && /gingerbread/.test(d) ? 0.1 : 0, here && /gingerbread/.test(d) ? 0.02 : 0.08, 0);
+    gLid.rotation.z = here && /gingerbread/.test(d) ? 0.4 : 0;
+  }
   const broom = new THREE.Group(); broom.position.set(-HW + 0.35, 0, 2.55); broom.rotation.z = -0.15; hroom.add(broom);
   // a tall mirror on the left wall: visitors see a real reflection; Pino gets told what he looks like
   const mirror = new THREE.Group(); mirror.position.set(-HW + 0.1, 0, 0.08); mirror.rotation.y = Math.PI / 2; hroom.add(mirror);
@@ -1401,7 +1504,11 @@ function buildWorld() {
 
   // where he stands (or sits, or sleeps) for each thing he does indoors: [activity, position, faces toward]
   const HOUSE_SPOTS = [
-    [/Christmas tree|twinkly lights|presents under my tree|Christmas present|cookies and milk/, V(0.75, 0, -1.55), V(1.32, 0.4, -2.42)],
+    [/shake my snow globe|music box/, V(0.85, 0, -1.8), V(0.1, 0.65, -2.74)],
+    [/reindeer plush/, V(-1.55, 0, -0.75), V(-2.6, 0.6, -0.6)],
+    [/coloured pencils|gingerbread cookie from my tin/, V(-1.0, 0, 1.3), V(-1.0, 0, 2.2)],
+    [/Christmas sweater/, V(-HW + 1.6, 0, 0.08), V(-HW, 0.9, 0.08)],
+    [/Christmas tree|twinkly lights|presents under my tree|Christmas present|cookies and milk|ornaments with my name/, V(0.75, 0, -1.55), V(1.32, 0.4, -2.42)],
     [/^sleep|nap/, V(-2.55, 0.6, -1.8), V(-2.55, 0.6, 2)],
     [/window|snow fall/, V(0.4, 0, -2.2), V(0.4, 0, -6)],
     [/blanket|TV/, V(2.3, 0.45, 1.25), V(2.3, 0.45, -4)],
@@ -1446,6 +1553,7 @@ function buildWorld() {
       if (typeof puzzle !== "undefined") puzzle.position.set(h.table[0], 0.75, h.table[1]);
       const tv = spotOf(HOUSE_SPOTS, "blanket|TV"); tv[1].set(h.chair[0], 0.45, h.chair[1] - 0.05); tv[2].copy(TVPOS).setY(0.45);
       const jig = spotOf(HOUSE_SPOTS, "jigsaw"); jig[1].set(h.table[0], 0, h.table[1] - 0.9); jig[2].set(h.table[0], 0, h.table[1]);
+      const tab = spotOf(HOUSE_SPOTS, "coloured pencils|gingerbread cookie from my tin"); tab[1].set(h.table[0], 0, h.table[1] - 0.9); tab[2].set(h.table[0], 0, h.table[1]);
       for (const re of ["harmonica", "rain on the roof"]) { const sp = spotOf(HOUSE_SPOTS, re); sp[1].set(h.rug[0], 0, h.rug[1]); sp[2].set(h.rug[0], 0, h.rug[1] + 3); }
     }
     if (layoutNow.library !== (f?.library ?? 0)) {
@@ -1892,11 +2000,24 @@ function buildWorld() {
     const canopy = add(new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.28, 8, 1, true), new THREE.MeshStandardMaterial({ color: 0x3f8fd8, side: THREE.DoubleSide, flatShading: true })), umb);
     canopy.position.y = 1.2; umb.rotation.z = 0.18;
     outfit.umbrella = umb;
+    // his knitted Christmas sweater: red, with a green-and-white band and a little kiwi on the front
+    // (cut from the same faceted shape as his body, just a touch bigger, so it fits like a real knit)
+    const shellOf = (lo, hi, k) => {
+      const src = new THREE.IcosahedronGeometry(0.42, 2).toNonIndexed(), p = src.attributes.position, keep = [];
+      for (let i = 0; i < p.count; i += 3) { const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3; if (cy >= lo && cy <= hi) for (let j = 0; j < 3; j++) keep.push(p.getX(i + j) * k, p.getY(i + j) * k, p.getZ(i + j) * k); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3)); g.computeVertexNormals(); return g;
+    };
+    const sw = new THREE.Group(); sw.position.y = 0.55; sw.scale.set(0.95, 0.85, 1.15); pino.body.add(sw);
+    add(new THREE.Mesh(shellOf(-0.33, 0.17, 1.035), M(0xb8323a, { side: THREE.DoubleSide })), sw);
+    add(new THREE.Mesh(shellOf(-0.1, -0.02, 1.05), M(0x2f8a4a)), sw, { cast: false });
+    const motif = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture("🥝"), transparent: true })); motif.scale.setScalar(0.13); motif.position.set(0, 0.04, 0.455); sw.add(motif);
+    outfit.sweater = sw;
   }
   let wearState = {}, santaHat;
   function setWearing(w) {
     wearState = w || {};
-    for (const k of ["toque", "scarf", "sunhat", "bowtie", "umbrella"]) outfit[k].visible = !!wearState[k];
+    for (const k of ["toque", "scarf", "sunhat", "bowtie", "umbrella", "sweater"]) outfit[k].visible = !!wearState[k];
+    pino.body.children.forEach((c) => { if (c.userData.tuft) c.visible = !wearState.sweater; });   // feathers tucked in under the knit
     if (santaHat) santaHat.visible = !!wearState.santa;
     outfit.boots.forEach((b) => (b.visible = !!wearState.boots));
   }
@@ -2432,7 +2553,7 @@ function buildWorld() {
     if (!walking && /frozen pond/.test(d)) { g.position.x = POND.x + Math.sin(t * 0.9) * 0.7; g.position.z = POND.z + Math.sin(t * 1.8) * 0.35; g.rotation.y = Math.cos(t * 0.9) > 0 ? Math.PI / 2 : -Math.PI / 2; }
     if (!walking && /puddles/.test(d) && Math.random() < dt * 1.2) state.hop = 0.6;
     riverTick(dt, t, d, walking, g);
-    campTick(dt, t, d, walking, g);
+    campTick(dt, t, d, walking, g); keepsakeTick(dt, t, d, walking, g);
 
     // duck paddling
     const da = t * 0.35; duck.position.set(POND.x + Math.cos(da) * 0.8, 0.1 + Math.sin(t * 3) * 0.015, POND.z + Math.sin(da) * 0.8); duck.rotation.y = -da;
@@ -2942,7 +3063,7 @@ function buildWorld() {
 
   return {
     snapshot,
-    setRiver, setCamp, setXmas,
+    setRiver, setCamp, setXmas, setKeepsakes,
     setActivity,
     setNight: (n) => (state.night = n),
     setFollow: (on) => (state.follow = on),
@@ -2982,7 +3103,7 @@ function makeKiwi(M) {
     const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 4), tuftMat);
     const a = (i / 9) * Math.PI * 2;
     tuft.position.set(Math.cos(a) * 0.36, 0.42 + (i % 3) * 0.08, Math.sin(a) * 0.42 - 0.05);
-    tuft.rotation.set(Math.PI, 0, Math.cos(a) * 0.5); body.add(tuft);
+    tuft.rotation.set(Math.PI, 0, Math.cos(a) * 0.5); tuft.userData.tuft = true; body.add(tuft);
   }
   const head = new THREE.Group(); head.position.set(0, 0.8, 0.36); body.add(head);
   const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 2), M(0x7d5e3c)); skull.castShadow = true; head.add(skull);
@@ -3184,7 +3305,7 @@ function render(s) {
   if (world) { world.setOwned(s.owned || []); world.setGallery(s.galleryWall || []); world.setWalls(s.walls); world.setMore(s.more, s.owned || []); world.setLayouts(s.furniture); }
   renderWeather(s);
   renderMuseum(s);
-  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); syncReader(s); world.setCamp(s.camp || null); world.setXmas(s.xmas || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
+  if (world) { world.setTeddy(s.teddy || null); world.setGarden(s.garden); world.setWearing(s.wearing); world.setTreasures(s.treasures); world.setFish(s.fish || null); world.setRiver(s.river || null, (s.skills || []).find((k) => k.id === "skating")?.level || 0, (s.skills || []).find((k) => k.id === "swimming")?.level || 0, (s.skills || []).find((k) => k.id === "canoeing")?.level || 0); syncReader(s); world.setCamp(s.camp || null); world.setXmas(s.xmas || null); world.setKeepsakes(s.keepsakes || null); world.setHoliday(s.holiday || null); world.setMail((s.me?.letters || []).some((l) => !l.read)); }
   checkLetters(s);
   renderBoost(s);
   renderDreams(s);
@@ -3801,6 +3922,22 @@ setInterval(() => {
     [o, o2, vib].forEach((n) => { n.start(t); n.stop(t + 0.23); });
   });
 }, 4500);
+// his music box: Jingle Bells, tinkly and high, while he listens (sound on, and you're looking in his house)
+const JINGLE = [[4, 1], [4, 1], [4, 2], [4, 1], [4, 1], [4, 2], [4, 1], [7, 1], [0, 1.5], [2, 0.5], [4, 4], [5, 1], [5, 1], [5, 1.5], [5, 0.5], [5, 1], [4, 1], [4, 1], [4, 0.5], [4, 0.5], [4, 1], [2, 1], [2, 1], [4, 1], [2, 2], [7, 2]];
+setInterval(() => {
+  if (!soundOn || !gramophone.ctx || !latest || !/music box/.test(latest.doing || "") || !world || world.viewMode() !== "house") return;
+  const ctx = gramophone.ctx, beat = 0.24, base = 1046.5, t0 = ctx.currentTime + 0.05;
+  const out = ctx.createGain(); out.gain.value = 0.05; out.connect(ctx.destination);
+  let at = 0;
+  JINGLE.forEach(([st, len]) => {
+    const f = base * Math.pow(2, st / 12), t = t0 + at * beat; at += len;
+    for (const [mul, vol] of [[1, 1], [2.76, 0.25], [5.4, 0.1]]) {   // a plucked metal comb: bright partials that ring and fade
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sine"; o.frequency.value = f * mul;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6 * vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.95);
+    }
+  });
+}, 9000);
 // ---- Pino's voice: his chat replies, spoken (only when sound is on, or when you tap 🔊 on a reply)
 let voiceAudio = null;
 function playVoice(at, tapped) {

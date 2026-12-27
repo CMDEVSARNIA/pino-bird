@@ -4,7 +4,7 @@
 // them and guess, but he can't open them until Christmas morning.
 
 export type Present = { id: string; from: string; who?: string; wrap: string; at: number; opened?: number };
-export type Xmas = { year: number; ornaments: number; star: boolean; cookies?: number; cookiesEaten?: boolean; presents: Present[]; guesses: number };
+export type Xmas = { year: number; ornaments: number; star: boolean; cookies?: number; cookiesEaten?: boolean; presents: Present[]; guesses: number; justOpened?: string };
 
 export const XMAS_PRESENTS: { id: string; name: string; emoji: string; desc: string; play: string; price: number }[] = [
   { id: "xmas-snowglobe", name: "a snow globe with a tiny kiwi inside", emoji: "🔮", desc: "Shake it and snow swirls around a tiny kiwi.", play: "shake my snow globe and watch the snow swirl", price: 12 },
@@ -61,11 +61,7 @@ export function xmasActivities(x: Xmas | undefined, now: number) {
     const p = unopened[0];
     acts[`open a Christmas present from ${p.from} (wrapped in ${p.wrap})`] = { joy: 25 };
   }
-  // play with presents opened in the last ten days
-  for (const p of xm.presents.filter((q) => q.opened && now - q.opened < 10 * 86_400_000).slice(-3)) {
-    const c = PRESENT_BY_ID[p.id]; if (c) acts[c.play] = { joy: 9, energy: c.id === "xmas-gingerbread" ? 0 : -1, ...(c.id === "xmas-gingerbread" ? { food: 8 } : {}) };
-  }
-  return acts;
+  return acts;   // (the presents he's opened are keepsakes now, with their own things to do: see keepsakeActivities)
 }
 
 export function doXmas(x: Xmas, action: string, now: number): { note: string } | null {
@@ -83,12 +79,75 @@ export function doXmas(x: Xmas, action: string, now: number): { note: string } |
   if (m) {
     const p = x.presents.find((q) => !q.opened && q.from === m[1]) ?? x.presents.find((q) => !q.opened);
     if (!p) return null;
-    p.opened = now;
+    p.opened = now; x.justOpened = p.id;
     const c = PRESENT_BY_ID[p.id];
     const cookies = x.cookies && !x.cookiesEaten ? (x.cookiesEaten = true, " (and the cookies I left out were gone - just crumbs and a thank-you note!)") : "";
     return { note: `tore off the paper - it's ${c?.name ?? "a surprise"}! ${c?.emoji ?? "🎁"} Thank you, ${p.from}!${cookies}` };
   }
   return null;
+}
+
+// ---- his presents, once opened, are real things that live in his house all year
+export type Keepsakes = { have: Record<string, number>; gingerbread: number; sweaterOn: boolean; globeShakes: number; tunes: number };
+export function keepsakesFrom(k: Keepsakes | undefined, x: Xmas | undefined): Keepsakes {
+  if (k) return k;
+  // first time: everything he's already unwrapped
+  const have: Record<string, number> = {};
+  for (const p of x?.presents ?? []) if (p.opened) have[p.id] = (have[p.id] ?? 0) + 1;
+  return { have, gingerbread: (have["xmas-gingerbread"] ?? 0) * 12 - 3, sweaterOn: false, globeShakes: 0, tunes: 0 };
+}
+export function keepPresent(k: Keepsakes, id: string) {
+  k.have[id] = (k.have[id] ?? 0) + 1;
+  if (id === "xmas-gingerbread") k.gingerbread += 12;
+}
+const n = (k: Keepsakes, id: string) => k.have[id] ?? 0;
+const coldEnough = (temp: number | undefined, now: number) => { const { m } = torontoDate(now); return (temp ?? 10) < 12 || m === 12 || m <= 2; };
+export function keepsakeActivities(k: Keepsakes, place: string, temp: number | undefined, now: number) {
+  const acts: Record<string, Eff> = {};
+  if (place === "house") {
+    if (n(k, "xmas-snowglobe")) acts["shake my snow globe and watch the snow swirl around the tiny kiwi"] = { joy: 7, energy: 2 };
+    if (n(k, "xmas-reindeer")) acts[n(k, "xmas-reindeer") > 1 ? "cuddle my two reindeer plushes" : "cuddle my reindeer plush"] = { joy: 7, energy: 3 };
+    if (n(k, "xmas-musicbox")) acts[n(k, "xmas-musicbox") > 1 ? "wind up both my music boxes and listen to Jingle Bells" : "wind up my music box and listen to Jingle Bells"] = { joy: 8, energy: 2 };
+    if (n(k, "xmas-pencils")) acts["colour a picture with my coloured pencils"] = { joy: 8, energy: -1 };
+    if (n(k, "xmas-gingerbread") && k.gingerbread > 0) acts["nibble a gingerbread cookie from my tin"] = { food: 7, joy: 6 };
+    if (n(k, "xmas-popup")) acts[PRESENT_BY_ID["xmas-popup"].play] = { joy: 8, energy: 1 };
+    if (n(k, "xmas-kaleidoscope")) acts[PRESENT_BY_ID["xmas-kaleidoscope"].play] = { joy: 7, energy: 1 };
+    if (n(k, "xmas-yoyo")) acts[PRESENT_BY_ID["xmas-yoyo"].play] = { joy: 8, energy: -2 };
+    if (n(k, "xmas-ornament") && isXmasSeason(now)) acts["admire the ornaments with my name on them"] = { joy: 6, energy: 2 };
+  }
+  if (n(k, "xmas-sweater")) {
+    if (k.sweaterOn) acts["take off my Christmas sweater"] = { joy: 0 };
+    else if (place === "house" && coldEnough(temp, now)) acts["put on my Christmas sweater"] = { joy: 6 };
+  }
+  // so many pencils: a spare tin can go in the Little Free Library for another kid
+  if (place === "library" && n(k, "xmas-pencils") > 1) acts["put a spare tin of coloured pencils in the Little Free Library for another kid"] = { joy: 9 };
+  return acts;
+}
+export function doKeepsake(k: Keepsakes, action: string): { note: string } | null {
+  if (action === "nibble a gingerbread cookie from my tin") {
+    k.gingerbread = Math.max(0, k.gingerbread - 1);
+    return { note: k.gingerbread ? `crunch! (${k.gingerbread} left in the tin)` : "that was the very last one! The tin's empty now - I'll keep my buttons in it" };
+  }
+  if (action === "put on my Christmas sweater") { k.sweaterOn = true; return { note: "pulled it on over my head (a bit tight around the beak) - so cosy" }; }
+  if (action === "take off my Christmas sweater") { k.sweaterOn = false; return { note: "folded it up neatly for next time" }; }
+  if (action.startsWith("shake my snow globe")) { k.globeShakes += 1; return null; }
+  if (/music box/.test(action)) { k.tunes += 1; return null; }
+  if (action.startsWith("put a spare tin of coloured pencils")) { k.have["xmas-pencils"] -= 1; return { note: `left it in the book box with a little note: "for someone who likes drawing!" (I still have ${k.have["xmas-pencils"]})` }; }
+  return null;
+}
+export function keepsakeLine(k: Keepsakes | undefined) {
+  if (!k) return "";
+  const bits = [
+    n(k, "xmas-snowglobe") && "a snow globe with a tiny kiwi inside (on your shelf)",
+    n(k, "xmas-reindeer") && (n(k, "xmas-reindeer") > 1 ? "two soft reindeer plushes keeping Pip company" : "a soft reindeer plush keeping Pip company"),
+    n(k, "xmas-musicbox") && (n(k, "xmas-musicbox") > 1 ? "two music boxes that play Jingle Bells (on your shelf)" : "a music box that plays Jingle Bells"),
+    n(k, "xmas-sweater") && `a knitted Christmas sweater with a kiwi on it${k.sweaterOn ? " (you're wearing it)" : ""}`,
+    n(k, "xmas-pencils") && `${n(k, "xmas-pencils") > 1 ? `${n(k, "xmas-pencils")} tins` : "a tin"} of coloured pencils on your table`,
+    n(k, "xmas-gingerbread") && `a gingerbread tin (${k.gingerbread ? `${k.gingerbread} cookies left` : "empty now"})`,
+    n(k, "xmas-ornament") && `${n(k, "xmas-ornament") > 1 ? `${n(k, "xmas-ornament")} ornaments` : "an ornament"} with your name painted on`,
+    ...["xmas-popup", "xmas-kaleidoscope", "xmas-yoyo", "xmas-mittens"].filter((id) => n(k, id)).map((id) => PRESENT_BY_ID[id].name),
+  ].filter(Boolean);
+  return bits.length ? `Your Christmas presents live in your house now: ${bits.join("; ")}.` : "";
 }
 
 export function xmasLine(x: Xmas | undefined, now: number) {
@@ -107,6 +166,6 @@ export function xmasView(x: Xmas | undefined, now: number) {
   return {
     season: isXmasSeason(now), ornaments: xm.ornaments, star: xm.star, cookies: !!xm.cookies && !xm.cookiesEaten, canOpen: canOpenPresents(now),
     // wrapped ones show only the wrapping (it's a surprise for everyone until he opens it)
-    presents: xm.presents.map((p) => p.opened ? { from: p.from, wrap: p.wrap, opened: true, emoji: PRESENT_BY_ID[p.id]?.emoji, name: PRESENT_BY_ID[p.id]?.name } : { from: p.from, wrap: wrapColour(p.wrap), opened: false }),
+    presents: xm.presents.map((p) => p.opened ? { id: p.id, from: p.from, wrap: p.wrap, opened: true, emoji: PRESENT_BY_ID[p.id]?.emoji, name: PRESENT_BY_ID[p.id]?.name } : { from: p.from, wrap: wrapColour(p.wrap), opened: false }),
   };
 }
