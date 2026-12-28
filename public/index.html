@@ -31,6 +31,24 @@
   }
   /* the buttons and labels drawn over the 3D view stay light with dark text, day or night */
   body.dusk .stage { --ink: #2b2a27; --muted: #7b756b; --line: #e7dfd0; --paper: #fff; --card: #fffdf8; --soft: #f6efdf; --soft2: #efe4cc; color: var(--ink); }
+  /* pop-ups that are paper (letters, the book, the drawing, photos, tips) stay light with dark ink at night */
+  body.dusk :is(.readcard, .livecard, .letterpaper, .viewer figure, .installtip, .bubble) {
+    --ink: #2b2a27; --muted: #7b756b; --line: #e7dfd0; --paper: #fff; --card: #fffdf8; --soft: #f6efdf; --soft2: #efe4cc; color: var(--ink); }
+  /* night versions of the panels that had their own light colours (they went pale-on-pale after sunset) */
+  body.dusk .boost { background: #3a2f1f; border-color: #5c4a2c; }
+  body.dusk .boost b { color: #f5c26b; }
+  body.dusk .banner { background: #3d2a1e; border-color: #6a4630; color: #f6d9b8; }
+  body.dusk #myLetters .lt { background: var(--paper); border-color: var(--line); color: var(--ink); }
+  body.dusk .bar { background: var(--soft2); }
+  body.dusk .tag { background: var(--soft2); color: #d6c8b2; }
+  body.dusk .wallet, body.dusk .talk .mechip { background: #26331f; border-color: #3f5732; color: #bfe3a4; }
+  body.dusk .earned { color: #9fd67e; }
+  body.dusk .goal.done b { color: #9fd67e; }
+  body.dusk .want p { color: #d9ccb8; }
+  body.dusk .srcs a { color: #a9cf86; }
+  body.dusk .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* buttons don't inherit text colour by default, so at night some were dark-on-dark */
+  :where(body.dusk) :where(.wrap button) { color: var(--ink); }   /* zero specificity: any button with its own colour keeps it */
   html, body { transition: background-color .8s ease, color .8s ease; }
   header h1 { white-space: nowrap; }
   header .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
